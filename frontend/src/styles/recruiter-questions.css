@@ -1,0 +1,55 @@
+/* ============================================================
+   RECRUITER QUESTION BANK & ASSESSMENT SELECTION STYLES
+   ============================================================ */
+
+.recruiter-topic-multiselect {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0 16px 0;
+}
+
+.recruiter-topic-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-radius: 20px;
+  cursor: pointer;
+  font-size: 13px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  transition: all 0.2s ease;
+  user-select: none;
+}
+
+.recruiter-topic-label:hover {
+  border-color: var(--accent);
+}
+
+.recruiter-topic-label.selected {
+  background: color-mix(in srgb, var(--accent) 15%, var(--card));
+  border-color: var(--accent);
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.recruiter-selection-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 14px 18px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--accent) 9%, var(--card));
+  border: 1px solid var(--accent);
+  margin-top: 14px;
+}
+
+@media (max-width: 640px) {
+  .recruiter-selection-banner {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}

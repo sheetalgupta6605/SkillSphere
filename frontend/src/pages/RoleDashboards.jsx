@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { api } from "../lib/api";
 import { uploadWithProgress } from "../lib/upload";
 import { EmptyState, StatCard } from "../components/Layout";
+import { CandidateAssistant } from "./candidate/CandidateAssistant";
 
 function Header({ eyebrow, title, subtitle, action, onAction }) { return <div className="role-dashboard-header"><div><span className="eyebrow">{eyebrow}</span><h1>{title}</h1><p className="muted dashboard-subtitle">{subtitle}</p></div>{action && <button className="primary-button" onClick={onAction}>{action}</button>}</div>; }
 function Panel({ eyebrow, title, children, className = "" }) { return <section className={`dashboard-panel ${className}`}><div className="panel-heading"><div><span className="eyebrow">{eyebrow}</span><h2>{title}</h2></div></div>{children}</section>; }
@@ -44,21 +45,111 @@ export function CandidateDashboard({ user, onNavigate }) {
       <Panel eyebrow="Profile strength" title="Complete your profile">{completion === null ? <Loading/> : <><Progress label="Saved profile sections" value={completion}/><p className="muted panel-copy">{incomplete.length ? `Still to add: ${incomplete.join(", ")}.` : "All profile sections are complete."}</p><button className="secondary-button" onClick={() => onNavigate("profile")}>Manage profile →</button></>}</Panel></div>
     <div className="dashboard-two-column"><Panel eyebrow="Quick actions" title="Keep moving"><div className="quick-actions"><button onClick={() => onNavigate("profile")}><span>＋</span><strong>Update your profile</strong><small>Add skills, education, and projects</small></button><button onClick={() => onNavigate("jobs")}><span>⌕</span><strong>Analyze a job</strong><small>Compare a completed resume against a role</small></button></div></Panel><Panel eyebrow="Resume" title="Resume status">{resumeError && <div className="error-box" role="alert">{resumeError}</div>}{resumeMessage && <div className="success-box" role="status">{resumeMessage}</div>}{resumes === null ? !resumeError && <Loading/> : resumes.length ? <div className="data-list"><div className="data-row"><div className="resume-icon">PDF</div><div className="row-main"><strong>{resumes[0].original_name}</strong><small>{(resumes[0].size / 1024 / 1024).toFixed(2)} MB · {new Date(resumes[0].upload_date || resumes[0].created_at).toLocaleDateString()}</small></div><Badge value={resumes[0].status}/></div></div> : !resumeError && <EmptyState title="No resume uploaded" text="Upload a PDF to see its processing status here."/>}<form className="dashboard-resume-upload" onSubmit={uploadResume}><label>Upload a PDF (max 5 MB)<input type="file" accept=".pdf,application/pdf" onChange={event => { const chosen = event.target.files?.[0]; setResumeError(""); setResumeMessage(""); if (chosen && (!/\.pdf$/i.test(chosen.name) || chosen.size > 5 * 1024 * 1024)) { setResumeFile(null); setResumeError("Choose a PDF file up to 5 MB."); event.target.value = ""; } else setResumeFile(chosen || null); }}/></label>{resumeFile && <small className="muted">{resumeFile.name} · {(resumeFile.size / 1024 / 1024).toFixed(2)} MB</small>}{resumeBusy && <Progress label={`Uploading (${resumeProgress}%)`} value={resumeProgress}/>}<button className="secondary-button" disabled={resumeBusy || !resumeFile}>{resumeBusy ? "Uploading…" : "Upload resume"}</button></form><button className="text-button" onClick={() => onNavigate("resume")}>Manage resumes →</button></Panel></div>
     <Panel eyebrow="Resume-to-job matching" title="Recent analysis results">{analysisError ? <div className="error-box">Couldn’t load analysis history: {analysisError}</div> : analyses === null ? <Loading/> : analyses.items.length ? <div className="data-list">{analyses.items.slice(0, 3).map(item => <div className="data-row" key={item.id}><div className="row-main"><strong>{item.job_snapshot?.title || "Job analysis"}</strong><small>{item.job_snapshot?.company_name || item.resume_name || "Saved comparison"} · {new Date(item.created_at).toLocaleDateString()}</small></div><strong>{item.percentage == null ? "—" : `${item.percentage}%`}</strong><button className="text-button" onClick={() => onNavigate(`analysis-result-${item.id}`)}>View result →</button></div>)}</div> : <EmptyState title="No analyses yet" text="Open a published job and compare it with your processed resume." action="Find a job" onAction={() => onNavigate("jobs")}/>}<button className="text-button" onClick={() => onNavigate("analysis")}>View analysis history →</button></Panel>
+    <CandidateAssistant/>
   </section>;
 }
 
 export function RecruiterDashboard({ user, onNavigate }) {
-  const [data, setData] = useState(null); const [error, setError] = useState("");
-  useEffect(() => { api("/api/recruiter/dashboard").then(setData).catch(e => setError(e.message)); }, []);
-  const jobs = data?.recent_jobs || []; const recentApplications = data?.recent_applications || []; const activity = data?.recent_activity || [];
+  const [data, setData] = useState(null);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    api("/api/recruiter/dashboard").then(setData).catch(e => setError(e.message));
+  }, []);
+
+  const jobs = data?.recent_jobs || [];
+  const recentApplications = data?.recent_applications || [];
   const dateLabel = value => value ? new Date(value).toLocaleDateString() : "Date unavailable";
-  return <section className="role-dashboard"><Header eyebrow="Recruiter workspace" title={<>Welcome back, <em>{user?.full_name?.trim().split(/\s+/)[0] || "there"}.</em></>} subtitle="Your hiring activity and pipeline at a glance." action="Post a job →" onAction={() => onNavigate("post-job")}/>{error && <div className="error-box" role="alert">{error}</div>}
-    <div className="stats-grid role-stats"><StatCard label="Total jobs posted" value={data?.total_jobs ?? "—"} hint="All your postings"/><StatCard label="Active jobs" value={data?.active_jobs ?? "—"} hint="Open and published" accent="purple"/><StatCard label="Applications received" value={data?.total_applications ?? "—"} hint="Across your jobs" accent="green"/><StatCard label="Shortlisted" value={data?.shortlisted_candidates ?? "—"} hint="Current applications" accent="cream"/><StatCard label="Interviews scheduled" value={data?.interviews_scheduled ?? "—"} hint="Interview stage" accent="brown"/><StatCard label="Rejected" value={data?.rejected_applications ?? "—"} hint="Current applications"/></div>
-    <div className="dashboard-two-column"><Panel eyebrow="Recent job postings" title="Your latest roles" className="wide-panel">{data ? jobs.length ? <div className="data-list">{jobs.map(job => <div className="data-row" key={job.id}><div className="row-avatar">{job.title?.[0] || "J"}</div><div className="row-main"><strong>{job.title}</strong><small>{[job.location, job.job_type, dateLabel(job.created_at)].filter(Boolean).join(" · ")}</small></div><Badge value={job.status}/></div>)}</div> : <EmptyState title="No job postings yet" text="Publish a job to start receiving applications." action="Post a job" onAction={() => onNavigate("post-job")}/> : <Loading/>}<button className="text-button" onClick={() => onNavigate("jobs")}>Manage jobs →</button></Panel>
-      <Panel eyebrow="Quick actions" title="What would you like to do?"><div className="quick-actions"><button onClick={() => onNavigate("post-job")}><span>＋</span><strong>Post a job</strong><small>Create a new listing</small></button><button onClick={() => onNavigate("jobs")}><span>▣</span><strong>Manage jobs</strong><small>Review your postings</small></button><button onClick={() => onNavigate("applicants")}><span>◎</span><strong>View applicants</strong><small>Open your candidate pipeline</small></button><button onClick={() => onNavigate("company")}><span>◇</span><strong>Edit company profile</strong><small>Update your public company details</small></button></div></Panel></div>
-    <div className="dashboard-two-column"><Panel eyebrow="Recent applications" title="Latest candidates" className="wide-panel">{data ? recentApplications.length ? <div className="data-list">{recentApplications.map(app => <div className="data-row" key={app.id}><div className="row-avatar">{app.candidate_name?.[0] || "C"}</div><div className="row-main"><strong>{app.candidate_name}</strong><small>{app.job_title} · {dateLabel(app.created_at)}</small></div><Badge value={app.status}/></div>)}</div> : <EmptyState title="No applications yet" text="Applications to your jobs will appear here."/> : <Loading/>}<button className="text-button" onClick={() => onNavigate("applicants")}>View applicants →</button></Panel>
-      <Panel eyebrow="Candidate activity" title="Recent status history">{data ? activity.length ? <div className="activity-list">{activity.slice(0, 7).map((event, index) => <div className="activity-row" key={`${event.application_id}-${event.at}-${index}`}><span className="activity-dot"/><div><strong>{event.candidate_name} · {String(event.status).replaceAll("_", " ")}</strong><p className="muted">{event.job_title}</p></div><span className="muted">{dateLabel(event.at)}</span></div>)}</div> : <p className="muted">No application status activity has been recorded yet.</p> : <Loading/>}</Panel></div>
-  </section>;
+
+  return (
+    <section className="role-dashboard recruiter-dashboard">
+      <Header
+        eyebrow="Recruiter workspace"
+        title={<>Welcome back, <em>{user?.full_name?.trim().split(/\s+/)[0] || "there"}.</em></>}
+        subtitle="Your hiring activity, talent pipeline, and technical assessments at a glance."
+     
+      />
+      {error && <div className="error-box" role="alert">{error}</div>}
+
+      <div className="stats-grid role-stats recruiter-dashboard-stats">
+        <StatCard label="Total Jobs" value={data?.total_jobs ?? "—"} hint="All your postings" />
+        <StatCard label="Active Jobs" value={data?.active_jobs ?? "—"} hint="Open and published" accent="purple" />
+        <StatCard label="Total Applications" value={data?.total_applications ?? "—"} hint="Across your jobs" accent="green" />
+        <StatCard label="Shortlisted" value={data?.shortlisted_candidates ?? "—"} hint="Ready for assessment" accent="cream" />
+      </div>
+
+      <Panel eyebrow="Quick actions" title="What would you like to do?" className="recruiter-quick-actions-panel">
+          <div className="quick-actions">
+            <button onClick={() => onNavigate("post-job")}>
+              <span>＋</span>
+              <strong>Post a job</strong>
+            </button>
+            <button onClick={() => onNavigate("applicants")}>
+              <span>◎</span>
+              <strong>View Applicants</strong>
+            </button>
+            <button onClick={() => onNavigate("create-assessment")}>
+              <span>📝</span>
+              <strong>Create Assessment</strong>
+            </button>
+            <button onClick={() => onNavigate("question-bank")}>
+              <span>✦</span>
+              <strong>Question Bank</strong>
+            </button>
+          </div>
+      </Panel>
+
+      <div className="recruiter-dashboard-lists">
+        <Panel eyebrow="Recent job postings" title="Latest jobs" className="recruiter-dashboard-list-panel">
+          {data ? (
+            jobs.length ? (
+              <div className="data-list">
+                {jobs.slice(0, 3).map(job => (
+                  <button className="data-row recruiter-dashboard-row" key={job.id} onClick={() => onNavigate(`recruiter-job-${job.id}`)}>
+                    <div className="row-avatar">{job.title?.[0] || "J"}</div>
+                    <div className="row-main">
+                      <strong>{job.title}</strong>
+                      <small>{[typeof job.location === "string" ? job.location : job.location?.city || job.city, job.job_type].filter(Boolean).join(" · ") || "Location and job type not provided"}</small>
+                    </div>
+                    <Badge value={job.status} />
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <EmptyState title="No job postings yet" text="Publish a job to start receiving applications." action="Post a job" onAction={() => onNavigate("post-job")} />
+            )
+          ) : (
+            <Loading />
+          )}
+          <button className="text-button" onClick={() => onNavigate("jobs")}>Manage jobs →</button>
+        </Panel>
+
+      <Panel eyebrow="Recent applications" title="Latest applications" className="recruiter-dashboard-list-panel">
+        {data ? (
+          recentApplications.length ? (
+            <div className="data-list">
+              {recentApplications.slice(0, 3).map(app => (
+                <button className="data-row recruiter-dashboard-row" key={app.id} onClick={() => onNavigate(`recruiter-app-${app.id}`)}>
+                  <div className="row-avatar">{app.candidate_name?.[0] || "C"}</div>
+                  <div className="row-main">
+                    <strong>{app.candidate_name}</strong>
+                    <small>{app.job_title} · {dateLabel(app.created_at)}</small>
+                  </div>
+                  <Badge value={app.status} />
+                </button>
+              ))}
+            </div>
+          ) : (
+            <EmptyState title="No applications yet" text="Applications to your jobs will appear here." />
+          )
+        ) : (
+          <Loading />
+        )}
+        <button className="text-button" onClick={() => onNavigate("applicants")}>View applicants →</button>
+      </Panel>
+      </div>
+    </section>
+  );
 }
 
 export function AdminDashboard({ user, onNavigate }) {

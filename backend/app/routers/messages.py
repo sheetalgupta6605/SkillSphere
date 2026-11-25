@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from app.database import get_database
-from app.dependencies import current_user
+from app.dependencies import require_role
 from app.services.notifications import create_notification
 
 
@@ -23,7 +23,7 @@ def serialize_message(value: dict) -> dict:
 
 
 @router.get("")
-async def list_conversations(user=Depends(current_user), db=Depends(get_database)):
+async def list_conversations(user=Depends(require_role("candidate", "recruiter")), db=Depends(get_database)):
     user_id = str(user["_id"])
     values = await db.messages.find(
         {"$or": [{"sender_id": user_id}, {"recipient_id": user_id}]}
@@ -47,7 +47,7 @@ async def list_conversations(user=Depends(current_user), db=Depends(get_database
 
 
 @router.get("/{peer_id}")
-async def get_conversation(peer_id: str, user=Depends(current_user), db=Depends(get_database)):
+async def get_conversation(peer_id: str, user=Depends(require_role("candidate", "recruiter")), db=Depends(get_database)):
     if not ObjectId.is_valid(peer_id):
         raise HTTPException(status_code=400, detail="Invalid user ID")
     user_id = str(user["_id"])
@@ -71,7 +71,7 @@ async def get_conversation(peer_id: str, user=Depends(current_user), db=Depends(
 
 
 @router.post("", status_code=201)
-async def send_message(payload: SendMessageRequest, user=Depends(current_user), db=Depends(get_database)):
+async def send_message(payload: SendMessageRequest, user=Depends(require_role("candidate", "recruiter")), db=Depends(get_database)):
     if not ObjectId.is_valid(payload.recipient_id):
         raise HTTPException(status_code=400, detail="Invalid recipient ID")
     sender_id = str(user["_id"])

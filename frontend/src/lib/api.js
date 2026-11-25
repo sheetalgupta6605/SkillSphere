@@ -85,7 +85,9 @@ export async function api(path, options = {}) {
   }
 
   if (!response.ok) {
-    throw new Error(formatApiError(body));
+    const error = new Error(formatApiError(body));
+    error.status = response.status;
+    throw error;
   }
 
   return body;

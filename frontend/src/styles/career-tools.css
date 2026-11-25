@@ -1,0 +1,96 @@
+/* --- Career Tools & Builder Layouts --- */
+.builder-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(290px, 0.85fr);
+  gap: clamp(18px, 2.5vw, 32px);
+  align-items: start;
+  width: 100%;
+}
+.builder-form {
+  width: 100%;
+}
+.resume-preview {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: clamp(18px, 2.5vw, 30px);
+  box-shadow: var(--shadow);
+  width: 100%;
+  box-sizing: border-box;
+  overflow-wrap: break-word;
+}
+.resume-preview-headline {
+  font-size: 15px;
+  color: var(--muted);
+  margin: 6px 0 16px;
+}
+.resume-preview hr {
+  border: 0;
+  border-top: 1px solid var(--border);
+  margin: 16px 0;
+}
+.resume-preview h3 {
+  font-size: 13px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--accent);
+  margin: 16px 0 6px;
+}
+.resume-preview p {
+  margin: 4px 0 12px;
+  line-height: 1.55;
+  color: var(--text);
+  font-size: 14px;
+}
+
+.resource-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  gap: clamp(16px, 2vw, 24px);
+  width: 100%;
+}
+.resource-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: clamp(18px, 2vw, 24px);
+  box-shadow: var(--shadow);
+  transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+  min-width: 0;
+}
+.resource-card:hover {
+  transform: translateY(-3px);
+  border-color: var(--accent);
+  box-shadow: 0 10px 28px color-mix(in srgb, var(--accent) 12%, transparent);
+}
+.resource-icon {
+  font-size: 20px;
+  color: var(--accent);
+  margin-bottom: 12px;
+}
+.resource-card h2 {
+  font-size: 18px;
+  margin: 4px 0 8px;
+}
+.resource-card p {
+  line-height: 1.6;
+  margin: 0;
+}
+.resource-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 20px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+.resource-actions .text-button.completed {
+  color: var(--success);
+  font-weight: 600;
+}
+

@@ -13,3 +13,6 @@ export { ResumeBuilder, LearningCentre, InterviewPrep, SettingsPage } from "./Ca
 export { Notifications } from "./Notifications";
 export { RecentlyViewed } from "./RecentlyViewed";
 export { Messages } from "./Messages";
+export { AssessmentDashboard } from "./AssessmentDashboard";
+export { AssessmentTest } from "./AssessmentTest";
+export { CandidateAssessmentResults } from "./AssessmentResults";

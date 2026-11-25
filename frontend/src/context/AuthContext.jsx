@@ -17,6 +17,34 @@ function saveToken(token, remember) {
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [sessionError, setSessionError] = useState("");
+
+  async function restoreSession() {
+    if (!readToken()) {
+      setUser(null);
+      setSessionError("");
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    setSessionError("");
+    try {
+      const currentUser = await api("/api/auth/me");
+      setUser(currentUser);
+    } catch (error) {
+      if (error.status === 401 || error.status === 403) {
+        localStorage.removeItem(TOKEN_KEY);
+        sessionStorage.removeItem(TOKEN_KEY);
+        setUser(null);
+      } else {
+        // Keep a potentially valid token on server errors and connection failures.
+        setUser(null);
+        setSessionError(error.message || "Unable to verify your session. Try again.");
+      }
+    } finally {
+      setLoading(false);
+    }
+  }
 
   useEffect(() => {
     const clearExpiredSession = () => setUser(null);
@@ -25,25 +53,13 @@ export function AuthProvider({ children }) {
   }, []);
 
   useEffect(() => {
-    let mounted = true;
-    if (!readToken()) {
-      setLoading(false);
-      return () => { mounted = false; };
-    }
-    api("/api/auth/me")
-      .then((currentUser) => { if (mounted) setUser(currentUser); })
-      .catch(() => {
-        localStorage.removeItem(TOKEN_KEY);
-        sessionStorage.removeItem(TOKEN_KEY);
-        if (mounted) setUser(null);
-      })
-      .finally(() => { if (mounted) setLoading(false); });
-    return () => { mounted = false; };
+    restoreSession();
   }, []);
 
   async function login(credentials, remember = false) {
     const result = await api("/api/auth/login", { method: "POST", body: JSON.stringify(credentials) });
     saveToken(result.access_token, remember);
+    setSessionError("");
     setUser(result.user);
     return result.user;
   }
@@ -75,11 +91,12 @@ export function AuthProvider({ children }) {
     } finally {
       localStorage.removeItem(TOKEN_KEY);
       sessionStorage.removeItem(TOKEN_KEY);
+      setSessionError("");
       setUser(null);
     }
   }
 
-  const value = useMemo(() => ({ user, setUser, loading, login, register, logout }), [user, loading]);
+  const value = useMemo(() => ({ user, setUser, loading, sessionError, retrySession: restoreSession, login, register, logout }), [user, loading, sessionError]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 

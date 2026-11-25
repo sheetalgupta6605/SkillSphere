@@ -1,4 +1,5 @@
 from app.database import get_database
+from app.database.seed_questions import seed_question_bank
 
 
 # These are the collections required by the project database plan. The older
@@ -20,6 +21,12 @@ REQUIRED_COLLECTIONS = (
     "saved_candidates",
     "saved_searches",
     "user_preferences",
+    "question_bank",
+    "assessments",
+    "assessment_templates",
+    "assessment_attempts",
+    "proctoring_sessions",
+    "candidate_ai_chats",
 )
 
 
@@ -32,6 +39,19 @@ async def create_indexes() -> None:
     for collection_name in REQUIRED_COLLECTIONS:
         if collection_name not in existing_collections:
             await db.create_collection(collection_name)
+
+    # Retire legacy administrator job approval states. Recruiters own job
+    # publication, so old submissions return to their editable draft state.
+    await db.jobs.update_many(
+        {"status": {"$in": ["pending", "pending_approval", "rejected"]}},
+        {
+            "$set": {"status": "draft", "is_active": False},
+            "$unset": {
+                "admin_approval_status": "", "approved_by": "", "approved_at": "",
+                "rejected_by": "", "rejected_at": "",
+            },
+        },
+    )
 
     # Authentication and one-profile-per-user constraints.
     await db.users.create_index("email", unique=True)
@@ -89,5 +109,34 @@ async def create_indexes() -> None:
     # Existing messaging features.
     await db.messages.create_index([("recipient_id", 1), ("is_read", 1), ("created_at", -1)])
     await db.messages.create_index([("sender_id", 1), ("recipient_id", 1), ("created_at", 1)])
+
+    # Central question bank. One collection shared by every job and recruiter.
+    await db.question_bank.create_index([("topic", 1), ("subtopic", 1), ("difficulty", 1), ("is_active", 1)])
+    await db.question_bank.create_index([("topic", 1), ("is_active", 1), ("created_at", -1)])
+    await db.question_bank.create_index([("is_active", 1), ("created_at", -1)])
+    await db.question_bank.create_index([("created_at", -1)])
+    await db.question_bank.create_index(
+        "question_text_key",
+        unique=True,
+        name="unique_question_text_key",
+        partialFilterExpression={"question_text_key": {"$type": "string"}},
+    )
+    await db.assessments.create_index([("recruiter_id", 1), ("created_at", -1)])
+    await db.assessments.create_index([("candidate_id", 1), ("created_at", -1)])
+    await db.assessments.create_index([("application_id", 1)], unique=True)
+    await db.assessment_templates.create_index([("recruiter_id", 1), ("updated_at", -1)])
+    await db.assessment_templates.create_index([("job_id", 1), ("status", 1)])
+    await db.assessment_attempts.create_index([("assessment_id", 1), ("candidate_id", 1)], unique=True)
+    await db.assessment_attempts.create_index([("candidate_id", 1), ("created_at", -1)])
+    await db.proctoring_sessions.create_index([("assessment_id", 1), ("candidate_id", 1)], unique=True)
+    await db.proctoring_sessions.create_index([("recruiter_id", 1), ("updated_at", -1)])
+    await db.candidate_ai_chats.create_index([("candidate_id", 1), ("updated_at", -1)])
+    await db.candidate_ai_chats.create_index([("candidate_id", 1), ("conversation_id", 1)], unique=True)
+
+    # Seed central question bank with default technical MCQs if not already populated
+    try:
+        await seed_question_bank(db)
+    except Exception as exc:
+        print(f"Notice: Question bank seeding deferred or failed: {exc}")
 
     print(f"MongoDB collections and indexes initialized ({len(REQUIRED_COLLECTIONS)} required collections).")

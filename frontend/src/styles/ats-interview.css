@@ -1,0 +1,88 @@
+.interview-notification-details {
+  margin: 16px 0;
+  padding: clamp(14px, 2vw, 20px);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--card);
+  box-shadow: var(--shadow);
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.interview-notification-details h3 {
+  margin: 0 0 10px;
+  font-size: 16px;
+  color: var(--heading);
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.interview-notification-details p {
+  margin: 6px 0;
+  line-height: 1.6;
+  color: var(--text);
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.interview-notification-details a {
+  color: var(--accent);
+  font-weight: 600;
+  text-decoration: underline;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.interview-notification-details a:hover {
+  filter: brightness(1.15);
+}
+
+.interview-instructions {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.ats-resume-picker { max-width: 420px; margin: 18px 0 0; }
+.ats-decision { display: grid; gap: 10px; margin: 18px 0 28px; padding: 22px 24px; border: 1px solid var(--border); border-radius: 16px; background: var(--card); }
+.ats-decision h3 { margin: 8px 0 2px; font-size: 16px; color: var(--heading); }
+.simple-page .ats-decision p, .ats-decision p { max-width: none; margin: 0; color: var(--text); font-size: 15px; line-height: 1.6; }
+.ats-applicable { border-color: color-mix(in srgb, var(--success) 55%, var(--border)); background: color-mix(in srgb, var(--success) 6%, var(--card)); }
+.ats-blocked { border-color: color-mix(in srgb, var(--error, #b85c50) 55%, var(--border)); background: color-mix(in srgb, var(--error, #b85c50) 6%, var(--card)); }
+.ats-status-applicable {
+  color: #15803d !important;
+  background: color-mix(in srgb, #22c55e 18%, var(--card)) !important;
+  border: 1px solid color-mix(in srgb, #22c55e 40%, transparent) !important;
+  font-weight: 700;
+  padding: 6px 12px;
+}
+:root[data-theme='dark'] .ats-status-applicable {
+  color: #4ade80 !important;
+  background: color-mix(in srgb, #22c55e 24%, var(--card)) !important;
+  border-color: color-mix(in srgb, #4ade80 40%, transparent) !important;
+}
+.ats-status-not-applicable {
+  color: #b91c1c !important;
+  background: color-mix(in srgb, #ef4444 18%, var(--card)) !important;
+  border: 1px solid color-mix(in srgb, #ef4444 40%, transparent) !important;
+  font-weight: 700;
+  padding: 6px 12px;
+}
+:root[data-theme='dark'] .ats-status-not-applicable {
+  color: #f87171 !important;
+  background: color-mix(in srgb, #ef4444 24%, var(--card)) !important;
+  border-color: color-mix(in srgb, #f87171 40%, transparent) !important;
+}
+.ats-rejection-reason {
+  color: var(--status-error) !important;
+  padding: 8px 12px;
+  background: color-mix(in srgb, var(--status-error) 10%, transparent);
+  border-left: 3px solid var(--status-error);
+  border-radius: 4px;
+}
+.analysis-suggestions { display: grid; gap: 8px; margin: 4px 0 0; padding-left: 18px; }
+.ats-decision-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+

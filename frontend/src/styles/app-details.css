@@ -1,0 +1,340 @@
+/* ============================================================
+   MY APPLICATION DETAILS PAGE – CARD & SECTION STYLING
+   ============================================================ */
+.app-detail-layout {
+  display: grid;
+  gap: clamp(20px, 3vw, 28px);
+  width: 100%;
+  max-width: 1100px;
+  margin-top: clamp(16px, 2vw, 24px);
+}
+
+.app-detail-hero-card {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 18px;
+  padding: clamp(20px, 3vw, 30px);
+  border-radius: 18px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow);
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.app-detail-hero-info {
+  flex: 1;
+  min-width: min(100%, 280px);
+}
+
+.app-detail-hero-info h1 {
+  font-size: clamp(24px, 3.8vw, 38px);
+  margin: 6px 0 10px;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.app-detail-hero-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.app-detail-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  padding: clamp(20px, 3vw, 30px);
+  box-shadow: var(--shadow);
+  display: grid;
+  gap: clamp(16px, 2vw, 22px);
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.app-detail-card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--border);
+  min-width: 0;
+}
+
+.app-detail-card-header h2 {
+  font-size: clamp(18px, 2.2vw, 22px);
+  margin: 4px 0 0;
+  color: var(--heading);
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.app-info-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: clamp(12px, 1.8vw, 18px);
+  width: 100%;
+}
+
+.app-info-item {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  background: color-mix(in srgb, var(--surface) 65%, var(--card));
+  padding: clamp(12px, 1.8vw, 16px);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.app-info-label {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+  font-weight: 700;
+}
+
+.app-info-value {
+  font-size: 15px;
+  color: var(--text);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.app-description-block {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.app-description-content {
+  line-height: 1.7;
+  color: var(--text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  background: color-mix(in srgb, var(--surface) 40%, var(--card));
+  padding: clamp(14px, 2vw, 20px);
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  margin: 0;
+  font-size: 14px;
+}
+
+.app-material-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--surface) 60%, var(--card));
+  min-width: 0;
+}
+
+.app-material-meta {
+  flex: 1;
+  min-width: min(100%, 200px);
+  display: grid;
+  gap: 4px;
+}
+
+.app-material-meta strong {
+  font-size: 15px;
+  color: var(--text);
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.app-cover-letter-box {
+  background: color-mix(in srgb, var(--surface) 45%, var(--card));
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: clamp(16px, 2.2vw, 24px);
+  min-width: 0;
+}
+
+.app-cover-letter-box p {
+  margin: 0;
+  line-height: 1.75;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  color: var(--text);
+  font-size: 14px;
+}
+
+.app-screening-item {
+  display: grid;
+  gap: 8px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--surface) 50%, var(--card));
+  margin-top: 10px;
+  min-width: 0;
+}
+
+.app-screening-item strong {
+  font-size: 14px;
+  color: var(--heading);
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.app-screening-item p {
+  margin: 0;
+  color: var(--text);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.app-status-overview {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px;
+  padding: clamp(16px, 2vw, 22px);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--surface) 60%, var(--card));
+  min-width: 0;
+}
+
+.app-status-overview-info {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.app-match-score-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px;
+  padding: clamp(14px, 2vw, 18px) clamp(16px, 2.2vw, 22px);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--accent) 8%, var(--card));
+  min-width: 0;
+}
+
+.app-match-score-badge {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.app-match-score-badge strong {
+  font-size: clamp(22px, 3vw, 28px);
+  color: var(--accent);
+}
+
+.app-interview-card.cancelled {
+  border-left: 4px solid var(--error, #dc2626);
+}
+
+.app-interview-card.active {
+  border-left: 4px solid var(--accent);
+}
+
+.application-status-history {
+  list-style: none;
+  display: grid;
+  gap: 0;
+  margin: 10px 0 0;
+  padding: 0 0 0 4px;
+  position: relative;
+}
+
+.application-status-history li {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 18px;
+  padding: 0 0 24px 22px;
+  border-left: 2px solid var(--border);
+  margin-left: 8px;
+  min-width: 0;
+}
+
+.application-status-history li:last-child {
+  border-left-color: transparent;
+  padding-bottom: 0;
+}
+
+.application-status-history li .timeline-dot {
+  position: absolute;
+  left: -8px;
+  top: 3px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--accent);
+  border: 2px solid var(--card);
+  box-shadow: 0 0 0 2px var(--border);
+  flex-shrink: 0;
+}
+
+.application-status-history li > div {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+
+.application-status-history li strong {
+  font-size: 15px;
+  color: var(--text);
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.application-status-history li p {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+/* Modern Accessible Scrollbars for Horizontal Scrolling Containers */
+.table-scroll::-webkit-scrollbar,
+.thread-list::-webkit-scrollbar,
+.chat-messages::-webkit-scrollbar {
+  height: 6px;
+  width: 6px;
+}
+.table-scroll::-webkit-scrollbar-track,
+.thread-list::-webkit-scrollbar-track,
+.chat-messages::-webkit-scrollbar-track {
+  background: color-mix(in srgb, var(--border) 40%, transparent);
+  border-radius: 999px;
+}
+.table-scroll::-webkit-scrollbar-thumb,
+.thread-list::-webkit-scrollbar-thumb,
+.chat-messages::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border-radius: 999px;
+}
+.table-scroll::-webkit-scrollbar-thumb:hover,
+.thread-list::-webkit-scrollbar-thumb:hover,
+.chat-messages::-webkit-scrollbar-thumb:hover {
+  background: var(--accent);
+}

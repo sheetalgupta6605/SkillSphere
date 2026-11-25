@@ -5,7 +5,7 @@ from app.routers.recruiter import InterviewSchedule
 from app.schemas.recruiter import CompanyProfileUpdate, RecruiterProfileUpdate
 from app.schemas.jobs import JobCreate
 from datetime import datetime, timedelta, timezone
-from app.routers.admin import JobRejection, UserStatusUpdate
+from app.routers.admin import UserStatusUpdate
 
 
 def test_company_profile_validates_and_ignores_ownership_fields():
@@ -46,8 +46,7 @@ def test_interview_requires_a_future_date_and_online_link():
         InterviewSchedule(scheduled_at=datetime.now(timezone.utc) - timedelta(days=1), interview_type="in_person", location="Office")
 
 
-def test_admin_decision_schemas_validate_job_rejection_and_account_state():
-    assert JobRejection(reason="  Missing salary range  ").reason == "Missing salary range"
-    assert UserStatusUpdate(is_active=False).is_active is False
+def test_admin_account_status_schema_accepts_management_actions():
+    assert UserStatusUpdate(status="blocked").status == "blocked"
     with pytest.raises(ValidationError):
-        JobRejection(reason="  ")
+        UserStatusUpdate(status="pending_approval")

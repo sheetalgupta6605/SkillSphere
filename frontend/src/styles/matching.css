@@ -1,0 +1,44 @@
+.resume-history-card { flex-wrap:wrap; }
+.resume-history-card .row-main { flex:1; min-width:180px; }
+.ocr-resume-select { flex:1; min-width:240px; color:var(--muted); font-size:12px; }
+.ocr-result-heading { display:flex; align-items:center; justify-content:space-between; margin-bottom:18px; }
+.ocr-result-heading h2 { margin-top:8px; }
+.ocr-form-card { display:grid; gap:18px; padding:clamp(18px,3vw,30px); border:1px solid var(--border); border-radius:18px; background:color-mix(in srgb,var(--surface) 76%,transparent); }
+.ocr-fields-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:15px; }
+.ocr-form-card label,.match-controls label { display:grid; gap:7px; color:var(--text); font-size:13px; font-weight:600; }
+.ocr-form-card label small { color:var(--muted); font-size:11px; font-weight:400; }
+.ocr-form-card .missing-field input,.ocr-form-card .missing-field textarea { border-color:color-mix(in srgb,#d6a35f 60%,var(--border)); }
+.ocr-pages { margin-top:18px; padding:17px 20px; border:1px solid var(--border); border-radius:14px; background:var(--surface); }
+.ocr-pages summary { cursor:pointer; color:var(--accent); font-weight:700; }
+.ocr-pages article { margin-top:16px; padding-top:14px; border-top:1px solid var(--border); }
+.ocr-pages h3 { font-size:14px; }
+.ocr-pages pre { max-height:280px; overflow:auto; white-space:pre-wrap; color:var(--muted); line-height:1.55; font:12px/1.6 ui-monospace,SFMono-Regular,Consolas,monospace; }
+.skeleton-line { height:14px; max-width:420px; border-radius:999px; background:linear-gradient(90deg,var(--border),color-mix(in srgb,var(--border) 30%,var(--card)),var(--border)); background-size:200% 100%; animation:skeleton-shimmer 1.4s linear infinite; }
+@keyframes skeleton-shimmer { to { background-position:-200% 0; } }
+.match-controls { display:flex; align-items:flex-end; gap:14px; margin:24px 0; padding:18px; border:1px solid var(--border); border-radius:16px; background:color-mix(in srgb,var(--surface) 70%,transparent); }
+.match-controls label { flex:1; }
+.match-job-list { display:grid; gap:16px; }
+.match-job-card { padding:clamp(18px,3vw,26px); border:1px solid var(--border); border-radius:18px; background:var(--card); box-shadow:var(--shadow); animation:route-enter .35s ease both; }
+.match-job-header { display:flex; justify-content:space-between; align-items:center; gap:18px; }
+.match-job-header h2 { margin:7px 0; font-size:21px; }
+.match-job-header p { margin:0; }
+.match-progress-ring { --match-score:0%; width:78px; height:78px; flex:none; display:grid; place-items:center; border-radius:50%; background:conic-gradient(var(--success) var(--match-score),var(--border) 0); position:relative; }
+.match-progress-ring::before { content:""; position:absolute; inset:6px; border-radius:50%; background:var(--card); }
+.match-progress-ring strong { position:relative; display:flex; align-items:baseline; font:700 20px 'Plus Jakarta Sans'; }
+.match-progress-ring small { font-size:10px; }
+.match-summary-stats { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin:18px 0; }
+.match-summary-stats div { display:grid; gap:4px; padding:11px 13px; border:1px solid var(--border); border-radius:11px; }
+.match-summary-stats strong { font-size:18px; }
+.match-summary-stats small { color:var(--muted); font-size:11px; }
+.match-skill-groups { display:grid; grid-template-columns:1fr 1fr; gap:16px; margin:14px 0; }
+.match-skill-groups h3 { margin-bottom:7px; font-size:13px; }
+.match-tag.good { border-color:color-mix(in srgb,var(--success) 50%,var(--border)); color:var(--success); }
+.match-tag.missing { border-color:color-mix(in srgb,#d58d7f 48%,var(--border)); color:#d58d7f; }
+.match-recommendation { color:var(--muted); font-size:13px; }
+.match-job-card > .secondary-button { padding:9px 13px; font-size:12px; }
+.pagination { display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:10px; margin:30px 0; color:var(--muted); font-size:12px; }
+.pagination > button,.page-numbers button { padding:9px 12px; border:1px solid var(--border); border-radius:9px; }
+.pagination button:disabled { opacity:.45; cursor:not-allowed; }
+.page-numbers { display:flex; gap:5px; }
+.page-numbers button.active { color:var(--bg); border-color:var(--accent); background:var(--accent); }
+.pagination > span { padding:0 5px; }

@@ -35,7 +35,6 @@ export function ApplyJobPage({ jobId, onNavigate }) {
   const [resumes, setResumes] = useState(null);
   const [analyses, setAnalyses] = useState([]);
   const [resumeId, setResumeId] = useState("");
-  const [coverLetter, setCoverLetter] = useState("");
   const [answers, setAnswers] = useState({});
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -173,7 +172,7 @@ export function ApplyJobPage({ jobId, onNavigate }) {
       setReview(false);
       return;
     }
-    if (!window.confirm("Submit this application now? Please confirm your resume, cover letter, and answers are correct.")) return;
+    if (!window.confirm("Submit this application now? Please confirm your resume, and answers are correct.")) return;
     setBusy(true);
     setError("");
     setNotice("");
@@ -182,7 +181,6 @@ export function ApplyJobPage({ jobId, onNavigate }) {
         method: "POST",
         body: JSON.stringify({
           resume_id: resumeId,
-          cover_letter: coverLetter,
           screening_answers: answers,
           resume_analysis_id: match.id,
         }),
@@ -333,17 +331,6 @@ export function ApplyJobPage({ jobId, onNavigate }) {
 
           {applicable && (
             <>
-              <label>
-                Cover letter
-                <textarea
-                  rows="7"
-                  maxLength={10000}
-                  value={coverLetter}
-                  onChange={event => setCoverLetter(event.target.value)}
-                  placeholder="Introduce yourself and explain your interest in this role."
-                />
-              </label>
-
               {questions.map((question, index) => {
                 const key = String(question.id || question._id || question.question);
                 return (
@@ -384,8 +371,6 @@ export function ApplyJobPage({ jobId, onNavigate }) {
           <h2>Review before submitting</h2>
           <p><strong>Job:</strong> {job.title} · {job.company_name}</p>
           <p><strong>Resume:</strong> {selectedResume?.original_name}</p>
-          <p><strong>Cover letter:</strong></p>
-          <p className="review-text">{coverLetter || "No cover letter added."}</p>
           <p><strong>ATS score:</strong> {match.percentage}% (required {match.ats_minimum ?? ATS_MINIMUM}%)</p>
           {questions.map(question => {
             const key = String(question.id || question._id || question.question);
@@ -586,22 +571,6 @@ export function ApplicationDetailPage({ applicationId, onNavigate }) {
               ))}
             </div>
           )}
-        </section>
-
-        {/* 3. Cover Letter Card */}
-        <section className="app-detail-card" aria-label="Cover letter">
-          <div className="app-detail-card-header">
-            <div>
-              <span className="eyebrow">Candidate Statement</span>
-              <h2>Cover letter</h2>
-            </div>
-          </div>
-
-          <div className="app-cover-letter-box">
-            <p className="review-text">
-              {item.cover_letter || "No cover letter was submitted with this application."}
-            </p>
-          </div>
         </section>
 
         {/* 4. Interview Details Card (if scheduled) */}

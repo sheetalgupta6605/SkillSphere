@@ -1,0 +1,25 @@
+.application-tracker-card { margin:14px 0; padding:22px; border:1px solid var(--border); border-radius:16px; background:color-mix(in srgb,var(--surface) 70%,transparent); }
+.application-tracker-heading { display:flex; justify-content:space-between; align-items:flex-start; gap:16px; }
+.application-tracker-heading h2 { margin:7px 0; font-size:19px; }
+.application-tracker-heading p { margin:0; font-size:12px; }
+.application-timeline { display:flex; align-items:flex-start; margin:24px 0 14px; }
+.timeline-step { flex:1; position:relative; display:grid; justify-items:center; gap:8px; color:var(--muted); font-size:10px; text-align:center; }
+.timeline-step::before { content:""; position:absolute; top:7px; left:-50%; right:50%; height:2px; background:var(--border); }
+.timeline-step:first-child::before { display:none; }
+.timeline-step.complete::before,.timeline-step.current::before { background:var(--accent); }
+.timeline-dot { width:15px; height:15px; position:relative; z-index:1; border:2px solid var(--border); border-radius:50%; background:var(--surface); }
+.timeline-step.complete .timeline-dot,.timeline-step.current .timeline-dot { border-color:var(--accent); background:var(--accent); }
+.timeline-applied { border-color:#6aa6e8 !important; background:#6aa6e8 !important; }
+.timeline-under_review { border-color:#e3a752 !important; background:#e3a752 !important; }
+.timeline-shortlisted { border-color:#a882e8 !important; background:#a882e8 !important; }
+.timeline-interview { border-color:#e3c55e !important; background:#e3c55e !important; }
+.timeline-selected { border-color:#75b985 !important; background:#75b985 !important; }
+.timeline-rejected { border-color:#dc7777 !important; background:#dc7777 !important; }
+.rejected-step { color:#dc7777; }
+.withdrawn-step { color:var(--muted); }
+.notification-bell { position:relative; }
+.notification-count { position:absolute; top:-7px; right:-8px; min-width:17px; height:17px; padding:0 4px; border-radius:20px; display:grid; place-items:center; background:#d84167; color:white; font-size:10px; font-weight:800; line-height:1; }
+.inbox-open { display:block; width:100%; text-align:left; padding:0; color:inherit; }
+.inbox-open:hover h2 { color:var(--accent); }
+.recent-job-row { width:100%; text-align:left; color:inherit; }
+

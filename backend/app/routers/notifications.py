@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 
 from app.database import get_database
-from app.dependencies import current_user
+from app.dependencies import require_role
 
 router = APIRouter(prefix="/api/notifications", tags=["Notifications"])
 
@@ -29,7 +29,7 @@ def serialize_notification(value: dict) -> dict:
 @router.get("")
 async def list_notifications(unread_only: bool = False, type: str | None = None,
     limit: int = Query(25, ge=1, le=100), skip: int = Query(0, ge=0),
-    user=Depends(current_user), db=Depends(get_database)):
+    user=Depends(require_role("candidate", "recruiter")), db=Depends(get_database)):
     query = {"user_id": str(user["_id"])}
     if unread_only:
         query["is_read"] = False
@@ -40,19 +40,19 @@ async def list_notifications(unread_only: bool = False, type: str | None = None,
 
 
 @router.get("/unread-count")
-async def unread_count(user=Depends(current_user), db=Depends(get_database)):
+async def unread_count(user=Depends(require_role("candidate", "recruiter")), db=Depends(get_database)):
     count = await db.notifications.count_documents({"user_id": str(user["_id"]), "is_read": False})
     return {"count": count}
 
 
 @router.get("/preferences")
-async def get_preferences(user=Depends(current_user), db=Depends(get_database)):
+async def get_preferences(user=Depends(require_role("candidate", "recruiter")), db=Depends(get_database)):
     value = await db.user_preferences.find_one({"user_id": str(user["_id"])}) or {}
     return {key: value.get(key, True) for key in NotificationPreferences.model_fields}
 
 
 @router.put("/preferences")
-async def save_preferences(payload: NotificationPreferences, user=Depends(current_user), db=Depends(get_database)):
+async def save_preferences(payload: NotificationPreferences, user=Depends(require_role("candidate", "recruiter")), db=Depends(get_database)):
     values = payload.model_dump()
     await db.user_preferences.update_one({"user_id": str(user["_id"])}, {"$set": {**values, "user_id": str(user["_id"]), "updated_at": datetime.now(timezone.utc)}}, upsert=True)
     return values
@@ -69,12 +69,12 @@ async def mark_read(notification_id: str, user, db):
 
 
 @router.patch("/{notification_id}/read")
-async def mark_one_read(notification_id: str, user=Depends(current_user), db=Depends(get_database)):
+async def mark_one_read(notification_id: str, user=Depends(require_role("candidate", "recruiter")), db=Depends(get_database)):
     return await mark_read(notification_id, user, db)
 
 
 @router.patch("/read-all")
-async def mark_all_read(user=Depends(current_user), db=Depends(get_database)):
+async def mark_all_read(user=Depends(require_role("candidate", "recruiter")), db=Depends(get_database)):
     result = await db.notifications.update_many({"user_id": str(user["_id"]), "is_read": False},
         {"$set": {"is_read": True, "read_at": datetime.now(timezone.utc)}})
     return {"updated": result.modified_count}
@@ -83,7 +83,7 @@ async def mark_all_read(user=Depends(current_user), db=Depends(get_database)):
 # Backward-compatible route used by earlier frontend versions.
 @router.put("/read")
 async def mark_notifications_read(notification_id: str | None = None, mark_all: bool = False,
-    user=Depends(current_user), db=Depends(get_database)):
+    user=Depends(require_role("candidate", "recruiter")), db=Depends(get_database)):
     if notification_id:
         return await mark_read(notification_id, user, db)
     if not mark_all:

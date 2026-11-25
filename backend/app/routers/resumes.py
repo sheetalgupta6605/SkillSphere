@@ -1,6 +1,8 @@
 from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
+import json
+import re
 
 from bson import ObjectId
 from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, UploadFile, status
@@ -11,12 +13,60 @@ from app.config import settings
 from app.database import get_database
 from app.database.profiles import find_candidate_profile, update_candidate_profile
 from app.dependencies import require_role
-from app.services.resume import extract_pages_from_file, parse_resume_text
+from app.services.resume import (
+    education_has_project_leak,
+    extract_pages_from_file,
+    parse_resume_text,
+    remove_project_leaks_from_education,
+)
 
 
 router = APIRouter(prefix="/api", tags=["Resumes"])
 MAX_RESUME_BYTES = 5 * 1024 * 1024
 MAX_PDF_PAGES = 20
+
+
+def _profile_entry_key(value) -> str:
+    if isinstance(value, dict):
+        if "name" in value or "project_name" in value or "title" in value:
+            identity = value.get("name") or value.get("project_name") or value.get("title")
+            return re.sub(r"\s+", " ", str(identity or "")).strip().casefold()
+        normalized = {key: item for key, item in value.items() if item not in (None, "", [], {})}
+        return json.dumps(normalized, sort_keys=True, default=str, ensure_ascii=False).casefold()
+    return re.sub(r"\s+", " ", str(value or "")).strip().casefold()
+
+
+def _merge_profile_entries(existing, incoming, *, projects: bool = False) -> list:
+    """Keep saved candidate values and append new, non-empty extraction results."""
+    old_values = list(existing) if isinstance(existing, list) else ([existing] if existing else [])
+    new_values = list(incoming) if isinstance(incoming, list) else ([incoming] if incoming else [])
+    merged = [value for value in old_values if value not in (None, "", [], {})]
+    seen = {_profile_entry_key(value) for value in merged}
+    for value in new_values:
+        if value in (None, "", [], {}):
+            continue
+        key = _profile_entry_key(value)
+        if not key:
+            continue
+        if key in seen and projects:
+            # Upgrade a legacy plain project title to its structured extraction
+            # while retaining the title and all richer fields.
+            for index, old in enumerate(merged):
+                if isinstance(old, str) and old.strip().casefold() == key and isinstance(value, dict):
+                    merged[index] = value
+                    break
+            continue
+        if key not in seen:
+            merged.append(value)
+            seen.add(key)
+    return merged
+
+
+def _matches_previous_extraction(current, previous) -> bool:
+    """Identify profile arrays copied verbatim from this resume's old parser run."""
+    if not isinstance(current, list) or not isinstance(previous, list) or not previous:
+        return False
+    return sorted(_profile_entry_key(value) for value in current) == sorted(_profile_entry_key(value) for value in previous)
 
 
 class OCRProcessRequest(BaseModel):
@@ -71,12 +121,16 @@ async def process_resume(resume_id: str, file_path: Path, content_type: str, can
     db = get_database()
     record_filter = {"_id": ObjectId(resume_id), "candidate_id": candidate_id}
     try:
+        prior_resume = await db.resumes.find_one(record_filter, {"extracted_data": 1})
+        prior_extracted = (prior_resume or {}).get("extracted_data") or {}
         await db.resumes.update_one(record_filter, {"$set": {"status": "processing", "error": None}})
         page_texts = extract_pages_from_file(file_path, content_type)
         text = "\n\n".join(page_texts)
         profile = await find_candidate_profile(db, candidate_id) or {}
-        known_skills = ["Python", "Java", "JavaScript", "TypeScript", "React", "Node.js", "FastAPI", "Django", "SQL", "PostgreSQL", "MongoDB", "HTML", "CSS", "AWS", "Azure", "Docker", "Git", "Figma", "Excel", "Power BI", "C++", "C#", "Machine Learning", "Data Analysis", "Project Management"]
-        known_skills.extend(str(value) for value in profile.get("skills", []) if value)
+        known_skills = []
+        for value in (profile.get("skills") or []) + (profile.get("technical_skills") or []):
+            if isinstance(value, str) and value.strip():
+                known_skills.append(value.strip())
         extracted = parse_resume_text(text, sorted(set(known_skills)))
         extracted["pages"] = [
             {"page_number": index + 1, "text": page_text[:12000]}
@@ -94,6 +148,41 @@ async def process_resume(resume_id: str, file_path: Path, content_type: str, can
                 "error": None,
             }},
         )
+        # Populate profile sections from the resume without replacing data the
+        # candidate has already entered. Keep non-empty existing values and add
+        # newly extracted records, deduplicated case-insensitively.
+        profile_update = {}
+        for key in ("technical_skills", "soft_skills", "education", "certifications", "experience", "internships", "projects"):
+            values = extracted.get(key) or []
+            existing = profile.get(key) or []
+            if key == "education" and education_has_project_leak(existing, extracted.get("projects")):
+                # Old parser versions occasionally kept reading after EDUCATION
+                # and copied the following PROJECTS section into the profile.
+                # Drop only those contaminated records, then add this fresh,
+                # section-bounded extraction. Preserve unrelated/manual entries.
+                clean_existing = remove_project_leaks_from_education(existing, extracted.get("projects"))
+                merged = _merge_profile_entries(clean_existing, values)
+            elif values and _matches_previous_extraction(existing, prior_extracted.get(key)):
+                # Correct stale parser output in place only when the profile
+                # section exactly matches this resume's previous extraction.
+                merged = values
+            else:
+                merged = _merge_profile_entries(existing, values, projects=(key == "projects"))
+            if merged and merged != existing:
+                profile_update[key] = merged
+        skills = extracted.get("skills") or extracted.get("technical_skills") or []
+        existing_skills = profile.get("skills") or []
+        merged_skills = _merge_profile_entries(existing_skills, skills)
+        if merged_skills and merged_skills != existing_skills:
+            profile_update["skills"] = merged_skills
+        if extracted.get("name") and not profile.get("full_name"):
+            profile_update["full_name"] = extracted["name"]
+        if extracted.get("phone") and not (profile.get("phone") or profile.get("contact_number")):
+            profile_update["phone"] = extracted["phone"]
+        if profile_update:
+            await update_candidate_profile(db, candidate_id, profile_update)
+            if profile_update.get("full_name"):
+                await db.users.update_one({"_id": ObjectId(candidate_id)}, {"$set": {"full_name": profile_update["full_name"]}})
     except Exception as exc:
         message = str(exc).lower()
         if "tesseract ocr is not installed" in message:
@@ -117,6 +206,20 @@ def safe_resume_path(stored_name: str) -> Path:
     if path.parent != root:
         raise HTTPException(status_code=404, detail="Resume file is unavailable")
     return path
+
+
+async def reprocess_stored_resume(db, record: dict, candidate_id: str) -> bool:
+    """Reparse one owned stored PDF so stale section mappings are repaired."""
+    if not record or record.get("content_type") != "application/pdf":
+        return False
+    try:
+        path = safe_resume_path(record.get("stored_name", ""))
+    except HTTPException:
+        return False
+    if not path.is_file():
+        return False
+    await process_resume(str(record["_id"]), path, "application/pdf", candidate_id)
+    return True
 
 
 async def read_pdf_upload(file: UploadFile) -> tuple[str, bytes]:
@@ -234,6 +337,25 @@ async def process_resume_now(resume_id: str, user=Depends(require_role("candidat
     path = safe_resume_path(record.get("stored_name", ""))
     await process_resume(resume_id, path, record["content_type"], str(user["_id"]))
     return await db.resumes.find_one({"_id": ObjectId(resume_id)})
+
+
+@router.post("/resumes/reprocess", status_code=status.HTTP_202_ACCEPTED)
+async def reprocess_my_resumes(background_tasks: BackgroundTasks, user=Depends(require_role("candidate")), db=Depends(get_database)):
+    candidate_id = str(user["_id"])
+    records = await db.resumes.find({"candidate_id": candidate_id, "content_type": "application/pdf"}).to_list(length=100)
+    queued = []
+    for record in records:
+        try:
+            path = safe_resume_path(record.get("stored_name", ""))
+        except HTTPException:
+            continue
+        if not path.is_file():
+            continue
+        resume_id = str(record["_id"])
+        await db.resumes.update_one({"_id": record["_id"], "candidate_id": candidate_id}, {"$set": {"status": "uploaded", "error": None}})
+        background_tasks.add_task(process_resume, resume_id, path, "application/pdf", candidate_id)
+        queued.append(resume_id)
+    return {"queued_resume_ids": queued, "count": len(queued)}
 
 
 @router.post("/resume/ocr")
@@ -362,17 +484,31 @@ async def delete_resume(resume_id: str, user=Depends(require_role("candidate")),
 async def update_resume_data(resume_id: str, data: dict, user=Depends(require_role("candidate")), db=Depends(get_database)):
     if not ObjectId.is_valid(resume_id):
         raise HTTPException(status_code=400, detail="Invalid resume ID")
-    result = await db.resumes.update_one({"_id": ObjectId(resume_id), "candidate_id": str(user["_id"])}, {"$set": {"extracted_data": data, "ocr_corrected_at": datetime.now(timezone.utc)}})
-    if not result.matched_count:
+    resume_filter = {"_id": ObjectId(resume_id), "candidate_id": str(user["_id"])}
+    existing_resume = await db.resumes.find_one(resume_filter)
+    if not existing_resume:
         raise HTTPException(status_code=404, detail="Resume not found")
+    extracted_data = dict(existing_resume.get("extracted_data") or {})
+    for key, value in data.items():
+        if isinstance(value, str):
+            value = value.strip()
+        elif isinstance(value, list):
+            value = [item.strip() if isinstance(item, str) else item for item in value]
+            value = [item for item in value if item is not None and (not isinstance(item, str) or item)]
+        elif isinstance(value, dict):
+            value = {name: item.strip() if isinstance(item, str) else item for name, item in value.items() if item is not None and (not isinstance(item, str) or item.strip())}
+        if value:
+            extracted_data[key] = value
+    await db.resumes.update_one(resume_filter, {"$set": {"extracted_data": extracted_data, "ocr_corrected_at": datetime.now(timezone.utc)}})
     profile_update = {}
-    for source, target in (("name", "full_name"), ("email", "email"), ("phone", "phone"), ("location", "location"), ("skills", "skills"), ("education", "education"), ("experience", "experience")):
-        if data.get(source):
-            profile_update[target] = data[source]
+    for source, target in (("name", "full_name"), ("email", "email"), ("phone", "phone"), ("location", "location"), ("skills", "skills"), ("technical_skills", "technical_skills"), ("soft_skills", "soft_skills"), ("education", "education"), ("certifications", "certifications"), ("experience", "experience"), ("internships", "internships"), ("projects", "projects")):
+        value = extracted_data.get(source)
+        if value:
+            profile_update[target] = value
     if profile_update:
         await update_candidate_profile(db, str(user["_id"]), profile_update)
         if profile_update.get("full_name"):
             await db.users.update_one({"_id": user["_id"]}, {"$set": {"full_name": str(profile_update["full_name"])}})
-    return {"message": "Resume data updated"}
+    return {"message": "Resume data updated", "extracted_data": extracted_data}
 
 

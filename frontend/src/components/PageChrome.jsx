@@ -5,8 +5,7 @@ const pageNames = {
   jobs: "Find jobs", settings: "Settings", "resume-builder": "Resume builder",
   learning: "Learning centre", "interview-prep": "Interview prep", company: "Company profile",
   applicants: "Applicants", "post-job": "Post a job", "recruiter-analytics": "Analytics",
-  "recruiter-profile": "Recruiter profile",
-  "admin-users": "User management", "admin-jobs": "Job approvals", "admin-analytics": "Reports",
+  "admin-users": "User management", "admin-jobs": "Jobs", "admin-analytics": "Reports",
   "admin-candidates": "Candidates", "admin-recruiters": "Recruiters",
   "admin-companies": "Companies", "admin-applications": "Applications",
   "admin-analyses": "Resume analyses", "admin-reports": "Reports", 
@@ -19,6 +18,6 @@ export function PageChrome({ page, user, onBack, onNavigate }) {
   return <nav className="page-chrome" aria-label="Page navigation">
     <button className="back-link" onClick={onBack}>← <span>Back</span></button>
     <div className="breadcrumbs"><button onClick={() => onNavigate(user ? "dashboard" : "home")}>{parent}</button><span aria-hidden="true">/</span><span aria-current="page">{label}</span></div>
-    {user && <button className="dashboard-shortcut" onClick={() => onNavigate("dashboard")}>⌂ <span>Dashboard</span></button>}
+   
   </nav>;
 }

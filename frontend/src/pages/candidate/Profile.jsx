@@ -19,7 +19,8 @@ function normalizeUrl(val) {
 
 const blankEducation = { degree: "", institution: "", field_of_study: "", start_year: null, end_year: null, currently_studying: false, score: "" };
 const blankExperience = { job_title: "", company: "", employment_type: "Full-time", location: "", start_date: "", end_date: "", currently_working: false, description: "" };
-const blankProject = { name: "", description: "", technologies: [], project_link: "", github_link: "" };
+const blankProject = { name: "", role: "", description: "", technologies: [], responsibilities: [], project_link: "", github_link: "" };
+const profileListText = values => (Array.isArray(values) ? values : []).map(value => typeof value === "string" ? value : value?.name || value?.title || value?.certificate || value?.skill || JSON.stringify(value)).join("\n");
 
 export function Profile() {
   const [profile, setProfile] = useState(null);
@@ -35,17 +36,24 @@ export function Profile() {
         if (!data) return;
         setProfile({
           ...data,
+          recruiter_discoverable: Boolean(data.recruiter_discoverable),
+          resume_discoverable: data.resume_discoverable == null ? Boolean(data.recruiter_discoverable) : Boolean(data.resume_discoverable),
           skills: Array.isArray(data.skills)
             ? data.skills.map(normalizeSkill).filter(Boolean)
             : [],
-          education: Array.isArray(data.education) ? data.education : [],
-          experience: Array.isArray(data.experience) ? data.experience : [],
+          technical_skills: Array.isArray(data.technical_skills) ? data.technical_skills : [],
+          soft_skills: Array.isArray(data.soft_skills) ? data.soft_skills : [],
+          certifications: Array.isArray(data.certifications) ? data.certifications : [],
+          internships: Array.isArray(data.internships) ? data.internships : [],
+          education: Array.isArray(data.education) ? data.education.map(value => typeof value === "string" ? { ...blankEducation, degree: value, institution: "Not provided" } : value) : [],
+          experience: Array.isArray(data.experience) ? data.experience.map(value => typeof value === "string" ? { ...blankExperience, job_title: value, company: "Not provided" } : value) : [],
           projects: Array.isArray(data.projects)
             ? data.projects.map((p) => ({
-                ...p,
-                technologies: Array.isArray(p.technologies)
+                ...(typeof p === "string" ? { ...blankProject, name: p } : p),
+                technologies: Array.isArray(p?.technologies)
                   ? p.technologies.map(normalizeSkill).filter(Boolean)
                   : [],
+                responsibilities: Array.isArray(p?.responsibilities) ? p.responsibilities : [],
               }))
             : [],
         });
@@ -149,13 +157,16 @@ export function Profile() {
         .map((entry) => ({
           ...entry,
           name: (entry.name || entry.project_name || "").trim(),
+          role: (entry.role || "").trim(),
           description: (entry.description || "").trim(),
           technologies: (entry.technologies || []).map(normalizeSkill).filter(Boolean),
+          responsibilities: (entry.responsibilities || []).map(value => String(value || "").trim()).filter(Boolean),
           project_link: normalizeUrl(entry.project_link),
           github_link: normalizeUrl(entry.github_link),
         }));
 
       const cleanSkills = (profile.skills || []).map(normalizeSkill).filter(Boolean);
+      const cleanTextList = key => (profile[key] || []).map(value => typeof value === "string" ? value.trim() : value).filter(value => typeof value !== "string" || value);
 
       const payload = {
         ...profile,
@@ -166,6 +177,10 @@ export function Profile() {
         experience: cleanExperience,
         projects: cleanProjects,
         skills: cleanSkills,
+        technical_skills: cleanTextList("technical_skills"),
+        soft_skills: cleanTextList("soft_skills"),
+        certifications: cleanTextList("certifications"),
+        internships: cleanTextList("internships"),
         linkedin: normalizeUrl(profile.linkedin),
         github: normalizeUrl(profile.github),
         portfolio: normalizeUrl(profile.portfolio),
@@ -223,19 +238,13 @@ export function Profile() {
         <section className="editor-block recruiter-visibility">
           <div>
             <span className="eyebrow">Privacy</span>
-            <h2>Recruiter discovery</h2>
-            <p className="muted">
-              When enabled, recruiters can find your professional profile and available resume. Your email and phone number stay private.
-            </p>
+            <h2>Profile and resume visibility</h2>
+            <p className="muted">Choose whether recruiters can discover your profile and access your available resume. Your email and phone number stay private.</p>
           </div>
-          <label className="checkbox-label">
-            <input
-              type="checkbox"
-              checked={Boolean(profile.recruiter_discoverable)}
-              onChange={(event) => update("recruiter_discoverable", event.target.checked)}
-            />{" "}
-            Allow recruiters to discover my profile
-          </label>
+          <div className="privacy-toggle-list">
+            <label className="checkbox-label"><input type="checkbox" checked={Boolean(profile.recruiter_discoverable)} onChange={(event) => update("recruiter_discoverable", event.target.checked)}/> Allow recruiters to discover my profile</label>
+            <label className="checkbox-label"><input type="checkbox" checked={Boolean(profile.resume_discoverable)} onChange={(event) => update("resume_discoverable", event.target.checked)}/> Allow recruiters to view my resume</label>
+          </div>
         </section>
 
         <section className="editor-block">
@@ -430,6 +439,18 @@ export function Profile() {
             placeholder="Type a skill and press Enter"
           />
           <small className="muted">Select a skill tag to remove it.</small>
+          <div className="form-grid profile-extracted-skill-fields">
+            <label>Technical skills<textarea rows="3" value={profileListText(profile.technical_skills)} placeholder="Not provided" onChange={event => update("technical_skills", event.target.value.split("\n").map(value => value.trim()).filter(Boolean))}/></label>
+            <label>Soft skills<textarea rows="3" value={profileListText(profile.soft_skills)} placeholder="Not provided" onChange={event => update("soft_skills", event.target.value.split("\n").map(value => value.trim()).filter(Boolean))}/></label>
+          </div>
+        </section>
+
+        <section className="editor-block">
+          <div className="section-heading"><div><span className="eyebrow">Credentials</span><h2>Certifications and internships</h2></div></div>
+          <div className="form-grid">
+            <label>Certifications<textarea rows="4" value={profileListText(profile.certifications)} placeholder="Not provided · one item per line" onChange={event => update("certifications", event.target.value.split("\n").map(value => value.trim()).filter(Boolean))}/></label>
+            <label>Internships<textarea rows="4" value={profileListText(profile.internships)} placeholder="Not provided · one item per line" onChange={event => update("internships", event.target.value.split("\n").map(value => value.trim()).filter(Boolean))}/></label>
+          </div>
         </section>
 
         <section className="editor-block">
@@ -679,12 +700,29 @@ export function Profile() {
                 />
               </label>
               <label>
+                Role
+                <input
+                  maxLength="120"
+                  value={entry.role || ""}
+                  onChange={(e) => updateList("projects", index, "role", e.target.value)}
+                />
+              </label>
+              <label>
                 Description
                 <textarea
                   rows="3"
                   maxLength="3000"
                   value={entry.description || ""}
                   onChange={(e) => updateList("projects", index, "description", e.target.value)}
+                />
+              </label>
+              <label>
+                Responsibilities
+                <textarea
+                  rows="3"
+                  value={(entry.responsibilities || []).join("\n")}
+                  placeholder="One responsibility per line"
+                  onChange={(e) => updateList("projects", index, "responsibilities", e.target.value.split("\n").map(value => value.trim()).filter(Boolean))}
                 />
               </label>
               <label>

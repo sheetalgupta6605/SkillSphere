@@ -8,7 +8,10 @@ from pydantic import BaseModel, Field, HttpUrl, model_validator
 
 from app.database import get_database
 from app.dependencies import require_role
+from app.routers.resumes import reprocess_stored_resume
+from app.services.resume import education_has_project_leak
 from app.services.notifications import create_notification
+from app.services.application_email import send_application_status_email
 from app.schemas.jobs import JobCreate
 from app.routers.jobs import is_active_job, salary_floor
 from app.schemas.recruiter import RecruiterProfileUpdate
@@ -18,9 +21,29 @@ from app.routers.resumes import safe_resume_path
 
 router = APIRouter(prefix="/api/recruiter", tags=["Recruiter"])
 
+APPLICATION_TRANSITIONS = {
+    "submitted": {"accepted", "rejected"},
+    "applied": {"accepted", "rejected"},
+    "under_review": {"accepted", "rejected"},
+    "accepted": {"shortlisted", "interview_scheduled", "selected", "rejected"},
+    "selected": {"shortlisted", "interview_scheduled", "rejected"},
+    "shortlisted": {"interview_scheduled", "selected", "rejected"},
+    "round_1_cleared": {"interview_scheduled", "selected", "rejected"},
+    "round_1_not_cleared": {"selected", "rejected"},
+    "interview_scheduled": {"selected", "rejected"},
+}
+
+
+def can_transition_application(old_status: str, new_status: str) -> bool:
+    return old_status == new_status or new_status in APPLICATION_TRANSITIONS.get(old_status, set())
+
 
 class ApplicationStatusUpdate(BaseModel):
-    status: Literal["under_review", "shortlisted", "interview_scheduled", "rejected", "accepted"]
+    status: Literal["shortlisted", "interview_scheduled", "rejected", "accepted", "selected"]
+
+
+class RecruiterNotesUpdate(BaseModel):
+    notes: str = Field(default="", max_length=10000)
 
 
 class InterviewSchedule(BaseModel):
@@ -87,7 +110,7 @@ async def recruiter_profile(user=Depends(require_role("recruiter")), db=Depends(
     user_id = str(user["_id"])
     profile = await db.recruiters.find_one({"user_id": user_id}) or await db.recruiter_profiles.find_one({"user_id": user_id}) or {}
     company = await db.companies.find_one({"recruiter_id": user_id})
-    return {"full_name": user.get("full_name", ""), "email": user.get("email", ""), "phone": user.get("contact_number") or profile.get("contact_number") or "", "designation": profile.get("designation", ""), "company_name": company.get("company_name") if company else "", "company_id": profile.get("company_id"), "profile_picture": profile.get("profile_picture")}
+    return {"full_name": user.get("full_name", ""), "email": user.get("email", ""), "phone": user.get("contact_number") or profile.get("contact_number") or "", "designation": profile.get("designation", ""), "company_name": company.get("company_name") if company else "", "company_id": profile.get("company_id"), "profile_picture": user.get("profile_picture") or profile.get("profile_picture"), "publicly_visible": bool(profile.get("publicly_visible", False))}
 
 
 @router.put("/profile")
@@ -105,6 +128,9 @@ async def update_recruiter_profile(payload: RecruiterProfileUpdate, user=Depends
     if "designation" in values:
         await db.recruiters.update_one({"user_id": user_id}, {"$set": {"designation": values["designation"], "updated_at": now}})
         await db.recruiter_profiles.update_one({"user_id": user_id}, {"$set": {"designation": values["designation"], "updated_at": now}})
+    if "publicly_visible" in values:
+        await db.recruiters.update_one({"user_id": user_id}, {"$set": {"publicly_visible": values["publicly_visible"], "updated_at": now}})
+        await db.recruiter_profiles.update_one({"user_id": user_id}, {"$set": {"publicly_visible": values["publicly_visible"], "updated_at": now}})
     return await recruiter_profile(user, db)
 
 
@@ -166,8 +192,8 @@ async def update_recruiter_job(job_id: str, payload: JobCreate, user=Depends(req
     existing = await db.jobs.find_one({"_id": ObjectId(job_id), "recruiter_id": str(user["_id"])})
     if not existing:
         raise HTTPException(status_code=404, detail="Job not found")
-    if existing.get("status") in {"closed", "rejected"}:
-        raise HTTPException(status_code=409, detail="Closed or rejected jobs cannot be edited.")
+    if existing.get("status") == "closed":
+        raise HTTPException(status_code=409, detail="Closed jobs cannot be edited.")
     company = await db.companies.find_one({"recruiter_id": str(user["_id"])})
     values = payload.model_dump()
     values["salary_min"] = payload.salary_min or salary_floor(payload.salary_range)
@@ -186,28 +212,18 @@ async def update_recruiter_job_status(job_id: str, payload: dict, user=Depends(r
     if not ObjectId.is_valid(job_id):
         raise HTTPException(status_code=400, detail="Invalid job ID")
     new_status = payload.get("status")
-    if new_status not in {"pending", "published", "paused", "closed"}:
-        raise HTTPException(status_code=422, detail="Status must be pending, published, paused, or closed.")
+    if new_status not in {"published", "paused", "closed"}:
+        raise HTTPException(status_code=422, detail="Status must be published, paused, or closed.")
     job = await db.jobs.find_one({"_id": ObjectId(job_id), "recruiter_id": str(user["_id"])})
     if not job:
         raise HTTPException(status_code=404, detail="Job not found")
     old_status = job.get("status", "draft")
-    if old_status in {"pending", "pending_approval", "rejected"} and new_status == "published":
-        raise HTTPException(status_code=403, detail="This job must be approved before it can be published.")
-    if new_status == "pending" and old_status != "draft":
-        raise HTTPException(status_code=409, detail="Only draft jobs can be submitted for approval.")
-    if new_status == "published" and old_status == "draft":
-        raise HTTPException(status_code=403, detail="Submit this draft for admin approval before publishing.")
     if old_status == "closed" and new_status != "closed":
         raise HTTPException(status_code=409, detail="Closed jobs cannot be reopened.")
     if new_status == "published" and job.get("application_deadline") and not is_active_job({**job, "status": "published", "is_active": True}):
         raise HTTPException(status_code=422, detail="Set a future application deadline before publishing this job.")
     now = datetime.now(timezone.utc)
     await db.jobs.update_one({"_id": job["_id"], "recruiter_id": str(user["_id"])}, {"$set": {"status": new_status, "is_active": new_status == "published", "updated_at": now}, "$push": {"status_history": {"previous_status": old_status, "new_status": new_status, "at": now, "actor_id": str(user["_id"]), "actor_role": "recruiter", "actor_name": user.get("full_name")}}})
-    if new_status == "pending":
-        admins = await db.users.find({"role": "admin", "is_active": {"$ne": False}}).to_list(length=100)
-        for admin in admins:
-            await create_notification(db, str(admin["_id"]), "Job awaiting approval", f"{user.get('full_name', 'A recruiter')} submitted {job.get('title', 'a job')} for review.", "job_pending_approval", job_id, "/admin-jobs")
     return {"id": job_id, "status": new_status, "is_active": new_status == "published"}
 
 
@@ -260,6 +276,13 @@ async def serialize_applicant(application: dict, db, job_docs: list[dict] | None
     candidate_oid = ObjectId(candidate_id) if ObjectId.is_valid(candidate_id) else None
     candidate_user = await db.users.find_one({"_id": candidate_oid}) if candidate_oid else None
     profile = await find_candidate_profile(db, candidate_id)
+    resume_id = result.get("resume_id", "")
+    resume = await db.resumes.find_one({"_id": ObjectId(resume_id), "candidate_id": candidate_id}) if ObjectId.is_valid(resume_id) else None
+    extracted = (resume or {}).get("extracted_data") or {}
+    has_stale_mapping = education_has_project_leak((profile or {}).get("education"), (profile or {}).get("projects")) or education_has_project_leak(extracted.get("education"), extracted.get("projects"))
+    if has_stale_mapping and resume and await reprocess_stored_resume(db, resume, candidate_id):
+        profile = await find_candidate_profile(db, candidate_id)
+        resume = await db.resumes.find_one({"_id": resume["_id"], "candidate_id": candidate_id})
     job_id = result.get("job_id", "")
     job = next((item for item in (job_docs or []) if str(item["_id"]) == job_id), None)
     if not job and ObjectId.is_valid(job_id):
@@ -267,20 +290,36 @@ async def serialize_applicant(application: dict, db, job_docs: list[dict] | None
     result["job_title"] = (job or {}).get("title") or (result.get("job_snapshot") or {}).get("title")
     result["candidate"] = {
         "id": candidate_id,
-        "full_name": (candidate_user or {}).get("full_name") or (profile or {}).get("full_name") or "Candidate",
+        "full_name": (candidate_user or {}).get("full_name") or (profile or {}).get("full_name"),
         "email": (candidate_user or {}).get("email"),
         "phone": (candidate_user or {}).get("contact_number") or (profile or {}).get("phone") or (profile or {}).get("contact_number"),
         "skills": (profile or {}).get("skills", []),
+        "technical_skills": (profile or {}).get("technical_skills", (profile or {}).get("skills", [])),
+        "soft_skills": (profile or {}).get("soft_skills", []),
         "education": (profile or {}).get("education", []),
+        "certifications": (profile or {}).get("certifications", []),
         "experience": (profile or {}).get("experience", []),
+        "internships": (profile or {}).get("internships", []),
+        "projects": (profile or {}).get("projects", []),
         "headline": (profile or {}).get("headline"),
         "summary": (profile or {}).get("summary"),
         "linkedin": (profile or {}).get("linkedin"),
         "portfolio": (profile or {}).get("portfolio"),
     }
-    resume_id = result.get("resume_id", "")
-    resume = await db.resumes.find_one({"_id": ObjectId(resume_id), "candidate_id": candidate_id}) if ObjectId.is_valid(resume_id) else None
     result["resume"] = {"id": resume_id, "name": resume.get("original_name"), "available": bool(resume and safe_resume_path(resume.get("stored_name", "")).is_file()), "status": resume.get("status")} if resume else {"id": resume_id, "name": result.get("resume_name"), "available": False, "status": "unavailable"}
+    extracted = (resume or {}).get("extracted_data") or {}
+    result["candidate"]["full_name"] = result["candidate"].get("full_name") or extracted.get("name") or "Candidate"
+    result["candidate"]["phone"] = result["candidate"].get("phone") or extracted.get("phone")
+    result["candidate"]["location"] = result["candidate"].get("location") or extracted.get("location")
+    for key in ("skills", "technical_skills", "soft_skills", "education", "certifications", "experience", "internships", "projects"):
+        # The application-linked resume is the source of truth for this review.
+        # This prevents stale profile data or a different recent resume from
+        # being shown against the application.
+        if extracted.get(key):
+            result["candidate"][key] = extracted[key]
+        elif not result["candidate"].get(key):
+            result["candidate"][key] = []
+    result["resume"]["extracted_data"] = extracted
     analysis = None
     analysis_id = result.get("resume_analysis_id")
     if analysis_id and ObjectId.is_valid(analysis_id):
@@ -292,6 +331,23 @@ async def serialize_applicant(application: dict, db, job_docs: list[dict] | None
         result["analysis"] = analysis
     else:
         result["analysis"] = None
+    assessment = await db.assessments.find_one({"application_id": str(result["id"]), "recruiter_id": result.get("recruiter_id")}, sort=[("created_at", -1)])
+    result["assessment"] = None
+    if assessment:
+        attempt = await db.assessment_attempts.find_one({"assessment_id": str(assessment["_id"]), "candidate_id": candidate_id})
+        result["assessment"] = {
+            "id": str(assessment["_id"]),
+            "title": assessment.get("title", "First Round Assessment"),
+            "status": assessment.get("status", "sent"),
+            "attempt_status": (attempt or {}).get("status", "not_started"),
+            "result": (attempt or {}).get("result", "pending"),
+            "obtained_marks": (attempt or {}).get("obtained_marks"),
+            "total_marks": (attempt or {}).get("total_marks", assessment.get("total_marks")),
+            "percentage": (attempt or {}).get("percentage"),
+            "submitted_at": (attempt or {}).get("submitted_at"),
+        }
+    templates = await db.assessment_templates.find({"recruiter_id": result.get("recruiter_id"), "job_id": job_id, "status": "published", "questions_approved": True}, {"_id": 1, "title": 1, "question_count": 1}).to_list(length=100)
+    result["available_assessments"] = [{"id": str(template["_id"]), "title": template.get("title", "Assessment"), "question_count": template.get("question_count", 0)} for template in templates]
     return result
 
 
@@ -311,6 +367,15 @@ async def owned_application(application_id: str, user: dict, db):
 async def applicant_detail(application_id: str, user=Depends(require_role("recruiter")), db=Depends(get_database)):
     application = await owned_application(application_id, user, db)
     return await serialize_applicant(application, db)
+
+
+@router.patch("/applicants/{application_id}/notes")
+async def update_recruiter_notes(application_id: str, payload: RecruiterNotesUpdate, user=Depends(require_role("recruiter")), db=Depends(get_database)):
+    application = await owned_application(application_id, user, db)
+    notes = payload.notes.strip()
+    now = datetime.now(timezone.utc)
+    await db.applications.update_one({"_id": application["_id"]}, {"$set": {"recruiter_notes": notes, "recruiter_notes_updated_at": now, "recruiter_notes_updated_by": str(user["_id"]), "updated_at": now}})
+    return {"notes": notes, "updated_at": now}
 
 
 @router.get("/analyses/{analysis_id}")
@@ -357,6 +422,8 @@ async def update_application_status(application_id: str, payload: ApplicationSta
         raise HTTPException(status_code=409, detail="Withdrawn applications cannot be changed.")
     now = datetime.now(timezone.utc)
     new_status = payload.status
+    if not can_transition_application(old_status, new_status):
+        raise HTTPException(status_code=409, detail="Applications must be accepted or declined first. Accepted candidates can then be shortlisted or scheduled for interview.")
     if new_status != old_status:
         update_doc = {"status": new_status, "updated_at": now}
         push_doc = {
@@ -370,17 +437,6 @@ async def update_application_status(application_id: str, payload: ApplicationSta
                 "actor_name": user.get("full_name")
             }
         }
-        # If an application becomes Rejected after an interview is scheduled,
-        # prevent further scheduling and cancel the existing interview
-        existing_interview = application.get("interview")
-        interview_cancelled = False
-        if new_status == "rejected" and existing_interview and existing_interview.get("status") != "cancelled":
-            update_doc["interview.status"] = "cancelled"
-            update_doc["interview.cancelled_at"] = now.isoformat()
-            update_doc["interview.cancellation_reason"] = "Application rejected"
-            push_doc["status_history"]["interview_cancelled"] = True
-            interview_cancelled = True
-
         result = await db.applications.update_one(
             {"_id": application["_id"], "status": old_status},
             {"$set": update_doc, "$push": push_doc}
@@ -391,23 +447,39 @@ async def update_application_status(application_id: str, payload: ApplicationSta
         job = await db.jobs.find_one({"_id": ObjectId(application["job_id"])}) if ObjectId.is_valid(application.get("job_id", "")) else None
         job_title = job.get('title', 'a role') if job else 'a role'
         await create_notification(db, application["candidate_id"], "Application status updated", f"Your application for {job_title} is now {new_status.replace('_', ' ')}.", "application_update", application_id, "/applications")
-        if interview_cancelled:
-            await create_notification(db, application["candidate_id"], "Interview cancelled", f"Your scheduled interview for {job_title} was cancelled because the application was rejected.", "interview_cancelled", application_id, "/applications")
+        candidate_user = await db.users.find_one({"_id": ObjectId(application["candidate_id"])}) if ObjectId.is_valid(str(application.get("candidate_id", ""))) else None
+        delivery = await send_application_status_email((candidate_user or {}).get("email"), (candidate_user or {}).get("full_name", "Candidate"), job_title, new_status, attempts=1)
+        await db.applications.update_one({"_id": application["_id"]}, {"$set": {"email_delivery": delivery}})
+    else:
+        delivery = application.get("email_delivery")
 
-    return {"message": "Application status updated", "status": new_status}
+    return {"message": "Application status updated", "status": new_status, "email_delivery": delivery}
+
+
+@router.post("/applicants/{application_id}/email/retry")
+async def retry_application_email(application_id: str, user=Depends(require_role("recruiter")), db=Depends(get_database)):
+    application = await owned_application(application_id, user, db)
+    previous = application.get("email_delivery") or {}
+    if not previous or previous.get("status") != "failed":
+        raise HTTPException(status_code=409, detail="There is no failed status email to retry.")
+    if previous.get("application_status") != application.get("status"):
+        raise HTTPException(status_code=409, detail="The application status has changed since that email failed.")
+    candidate = await db.users.find_one({"_id": ObjectId(application["candidate_id"])}) if ObjectId.is_valid(str(application.get("candidate_id", ""))) else None
+    job = await db.jobs.find_one({"_id": ObjectId(application["job_id"])}) if ObjectId.is_valid(str(application.get("job_id", ""))) else None
+    delivery = await send_application_status_email((candidate or {}).get("email"), (candidate or {}).get("full_name", "Candidate"), (job or {}).get("title", "this role"), application["status"], attempts=int(previous.get("attempts", 0)) + 1)
+    await db.applications.update_one({"_id": application["_id"]}, {"$set": {"email_delivery": delivery, "updated_at": datetime.now(timezone.utc)}})
+    return {"email_delivery": delivery}
 
 
 @router.post("/applicants/{application_id}/interview", status_code=201)
 async def schedule_interview(application_id: str, payload: InterviewSchedule, user=Depends(require_role("recruiter")), db=Depends(get_database)):
     application = await owned_application(application_id, user, db)
     current_status = application.get("status", "submitted")
-    if current_status == "rejected":
-        raise HTTPException(status_code=400, detail="Cannot schedule an interview for a rejected application.")
-    ELIGIBLE_INTERVIEW_STATUSES = {"under_review", "shortlisted", "interview_scheduled"}
+    ELIGIBLE_INTERVIEW_STATUSES = {"accepted", "selected", "shortlisted", "round_1_cleared", "interview_scheduled"}
     if current_status not in ELIGIBLE_INTERVIEW_STATUSES:
         raise HTTPException(
             status_code=400,
-            detail=f"Interviews can only be scheduled for applications that are Under Review or Shortlisted (current status: {current_status.replace('_', ' ')})."
+            detail=f"Interviews can only be scheduled after accepting an application (current status: {current_status.replace('_', ' ')})."
         )
     interview = payload.model_dump(mode="json")
     now = datetime.now(timezone.utc)
@@ -425,7 +497,11 @@ async def schedule_interview(application_id: str, payload: InterviewSchedule, us
         update["$push"] = {"status_history": {"previous_status": old_status, "new_status": "interview_scheduled", "status": "interview_scheduled", "at": now, "actor_id": str(user["_id"]), "actor_role": "recruiter", "actor_name": user.get("full_name")}}
     await db.applications.update_one({"_id": application["_id"]}, update)
     await create_notification(db, application["candidate_id"], "Interview scheduled", "An interview has been scheduled for your application.", "interview_scheduled", application_id, "/applications")
-    return {"interview": interview, "status": "interview_scheduled"}
+    candidate = await db.users.find_one({"_id": ObjectId(application["candidate_id"])}) if ObjectId.is_valid(str(application.get("candidate_id", ""))) else None
+    job = await db.jobs.find_one({"_id": ObjectId(application["job_id"])}) if ObjectId.is_valid(str(application.get("job_id", ""))) else None
+    delivery = await send_application_status_email((candidate or {}).get("email"), (candidate or {}).get("full_name", "Candidate"), (job or {}).get("title", "this role"), "interview_scheduled", attempts=1)
+    await db.applications.update_one({"_id": application["_id"]}, {"$set": {"email_delivery": delivery}})
+    return {"interview": interview, "status": "interview_scheduled", "email_delivery": delivery}
 
 
 @router.get("/applicants/{application_id}/interview")

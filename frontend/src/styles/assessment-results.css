@@ -1,0 +1,429 @@
+
+/* =====================================================
+   SKILLSPHERE - CANDIDATE ASSESSMENT RESULTS
+   Compact layout with responsive text and spacing
+   ===================================================== */
+
+/* Page */
+.candidate-assessment-results-page {
+  width: 100%;
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 20px 24px;
+  box-sizing: border-box;
+  color: var(--text);
+}
+
+/* Page Heading */
+.candidate-assessment-results-page > .eyebrow {
+  display: inline-block;
+  margin-bottom: 6px;
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 750;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+}
+
+.candidate-assessment-results-page > h1 {
+  margin: 0 0 7px;
+  font-size: clamp(24px, 3vw, 32px);
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.candidate-assessment-results-page > h1 em {
+  color: var(--accent);
+  font-style: normal;
+}
+
+.candidate-assessment-results-page .page-intro {
+  max-width: 650px;
+  margin: 0 0 16px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+/* =====================================================
+   STATISTICS
+   ===================================================== */
+
+.candidate-assessment-results-page .stat-grid {
+  display: grid !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px !important;
+  width: 100%;
+  margin: 14px 0 !important;
+  align-items: stretch;
+}
+
+.candidate-assessment-results-page .stat-grid .stat-card {
+  position: relative;
+  display: flex !important;
+  flex-direction: column !important;
+  justify-content: center !important;
+  align-items: flex-start !important;
+  gap: 5px !important;
+
+  width: 100% !important;
+  min-width: 0 !important;
+  max-width: 100% !important;
+  height: auto !important;
+  min-height: 85px !important;
+  max-height: none !important;
+
+  margin: 0 !important;
+  padding: 12px 15px !important;
+  box-sizing: border-box !important;
+
+  overflow: hidden;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 10px !important;
+  box-shadow: none !important;
+  transition: border-color 0.2s ease;
+}
+
+.candidate-assessment-results-page .stat-grid .stat-card:hover {
+  transform: none;
+  box-shadow: none !important;
+  border-color: var(--accent);
+}
+
+.candidate-assessment-results-page .stat-card::after {
+  content: "";
+  position: absolute;
+  top: -30px;
+  right: -25px;
+  width: 65px;
+  height: 65px;
+  border-radius: 50%;
+  opacity: 0.07;
+  pointer-events: none;
+}
+
+.candidate-assessment-results-page .stat-card.pink::after {
+  background: #ec4899;
+}
+
+.candidate-assessment-results-page .stat-card.green::after {
+  background: #16a34a;
+}
+
+.candidate-assessment-results-page .stat-card.red::after {
+  background: #ef4444;
+}
+
+.candidate-assessment-results-page .stat-grid .stat-card > span {
+  display: block;
+  margin: 0 !important;
+  color: var(--muted);
+  font-size: 12px !important;
+  font-weight: 650;
+  line-height: 1.4;
+}
+
+.candidate-assessment-results-page .stat-grid .stat-card strong {
+  display: block;
+  margin: 0 !important;
+  font-size: 24px !important;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.candidate-assessment-results-page .stat-grid .stat-card small {
+  color: var(--muted);
+  font-size: 11px !important;
+  line-height: 1.4;
+}
+
+.candidate-assessment-results-page .stat-card.pink strong {
+  color: #db2777;
+}
+
+.candidate-assessment-results-page .stat-card.green strong {
+  color: #16a34a;
+}
+
+.candidate-assessment-results-page .stat-card.red strong {
+  color: #dc2626;
+}
+
+/* =====================================================
+   MAIN PANELS
+   ===================================================== */
+
+.candidate-assessment-results-page > .dashboard-panel {
+  display: block !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  max-width: 100% !important;
+  height: auto !important;
+  min-height: 0 !important;
+
+  margin: 14px 0 !important;
+  padding: 14px 16px !important;
+  box-sizing: border-box !important;
+
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 10px !important;
+  box-shadow: none !important;
+}
+
+/* Panel Heading */
+.candidate-assessment-results-page .panel-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.candidate-assessment-results-page .panel-heading h2 {
+  margin: 4px 0 0;
+  font-size: 17px;
+  font-weight: 750;
+}
+
+/* =====================================================
+   ASSESSMENT LIST
+   ===================================================== */
+
+.candidate-assessment-results-page .data-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.candidate-assessment-results-page .data-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 12px 8px;
+  border-bottom: 1px solid var(--border);
+  border-radius: 7px;
+  cursor: pointer;
+  transition: background 0.2s ease;
+}
+
+.candidate-assessment-results-page .data-row:last-child {
+  border-bottom: none;
+}
+
+.candidate-assessment-results-page .data-row:hover {
+  background: color-mix(in srgb, var(--accent) 6%, var(--card));
+}
+
+.candidate-assessment-results-page .row-main {
+  min-width: 0;
+}
+
+.candidate-assessment-results-page .row-main strong {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 13px;
+  font-weight: 750;
+  overflow-wrap: anywhere;
+}
+
+.candidate-assessment-results-page .row-main .muted {
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.candidate-assessment-results-page .row-actions {
+  flex-shrink: 0;
+}
+
+/* Status Badges */
+.candidate-assessment-results-page .status-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 5px 9px;
+  border-radius: 20px;
+  font-size: 10px;
+  font-weight: 750;
+  white-space: nowrap;
+}
+
+.candidate-assessment-results-page .status-cleared {
+  color: #15803d;
+  background: #dcfce7;
+}
+
+.candidate-assessment-results-page .status-not_cleared {
+  color: #b91c1c;
+  background: #fee2e2;
+}
+
+/* =====================================================
+   EMPTY STATE
+   ===================================================== */
+
+.candidate-assessment-results-page .dashboard-panel .empty-state {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: center !important;
+
+  width: 100% !important;
+  min-width: 0 !important;
+  max-width: 100% !important;
+  height: auto !important;
+  min-height: 0 !important;
+  max-height: none !important;
+
+  margin: 0 !important;
+  padding: 16px 10px !important;
+  box-sizing: border-box !important;
+
+  text-align: center;
+  background: transparent !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
+
+.candidate-assessment-results-page .empty-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  width: 40px !important;
+  height: 40px !important;
+  min-width: 40px;
+  margin: 0 0 9px !important;
+
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 11%, var(--card));
+  border: 1px solid color-mix(in srgb, var(--accent) 20%, var(--border));
+  border-radius: 11px;
+  font-size: 20px;
+}
+
+.candidate-assessment-results-page .empty-state h3 {
+  margin: 0 0 5px !important;
+  font-size: 15px !important;
+  font-weight: 750;
+  line-height: 1.4;
+}
+
+.candidate-assessment-results-page .empty-state p {
+  max-width: 390px;
+  margin: 0 !important;
+  color: var(--muted);
+  font-size: 12px !important;
+  line-height: 1.5;
+}
+
+/* Loading and Errors */
+.candidate-assessment-results-page .loading {
+  padding: 18px 12px;
+  color: var(--muted);
+  text-align: center;
+  font-size: 13px;
+}
+
+.candidate-assessment-results-page .error-box {
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  font-size: 13px;
+}
+
+/* =====================================================
+   ASSESSMENT DETAILS
+   ===================================================== */
+
+.candidate-assessment-results-page .form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.candidate-assessment-results-page .form-grid > div {
+  min-width: 0;
+  padding: 10px 11px;
+  background: color-mix(in srgb, var(--accent) 4%, var(--card));
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.candidate-assessment-results-page .form-grid > div strong {
+  color: var(--text);
+  font-weight: 750;
+}
+
+.candidate-assessment-results-page .secondary-button {
+  flex-shrink: 0;
+}
+
+/* =====================================================
+   RESPONSIVE
+   ===================================================== */
+
+@media (max-width: 850px) {
+  .candidate-assessment-results-page {
+    padding: 18px;
+  }
+
+  .candidate-assessment-results-page .stat-grid {
+    gap: 10px !important;
+  }
+}
+
+@media (max-width: 600px) {
+  .candidate-assessment-results-page {
+    padding: 14px 12px;
+  }
+
+  .candidate-assessment-results-page .stat-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .candidate-assessment-results-page .stat-grid .stat-card {
+    min-height: 78px !important;
+    padding: 10px 12px !important;
+  }
+
+  .candidate-assessment-results-page .stat-grid .stat-card strong {
+    font-size: 21px !important;
+  }
+
+  .candidate-assessment-results-page > .dashboard-panel {
+    padding: 12px !important;
+  }
+
+  .candidate-assessment-results-page .data-row {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 8px;
+    padding: 11px 6px;
+  }
+
+  .candidate-assessment-results-page .form-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 380px) {
+  .candidate-assessment-results-page {
+    padding: 12px 10px;
+  }
+
+  .candidate-assessment-results-page > h1 {
+    font-size: 24px;
+  }
+
+  .candidate-assessment-results-page .stat-grid {
+    grid-template-columns: 1fr;
+  }
+}

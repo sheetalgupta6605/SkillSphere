@@ -6,6 +6,8 @@ from app.database import get_database
 from app.database.profiles import find_candidate_profile, profile_completion, serialize_candidate_profile, update_candidate_profile
 from app.dependencies import require_role
 from app.schemas.candidate import CandidateProfileUpdate
+from app.services.resume import education_has_project_leak
+from app.routers.resumes import reprocess_stored_resume
 
 
 router = APIRouter(prefix="/api/candidates", tags=["Candidates"])
@@ -14,7 +16,14 @@ router = APIRouter(prefix="/api/candidates", tags=["Candidates"])
 @router.get("/me")
 @router.get("/profile")
 async def get_profile(user=Depends(require_role("candidate")), db=Depends(get_database)):
-    profile = await find_candidate_profile(db, str(user["_id"]))
+    candidate_id = str(user["_id"])
+    profile = await find_candidate_profile(db, candidate_id)
+    if profile and education_has_project_leak(profile.get("education"), profile.get("projects")):
+        saved_resumes = await db.resumes.find({"candidate_id": candidate_id, "content_type": "application/pdf"}).sort("created_at", -1).to_list(length=50)
+        for resume in saved_resumes:
+            if await reprocess_stored_resume(db, resume, candidate_id):
+                profile = await find_candidate_profile(db, candidate_id)
+                break
     return serialize_candidate_profile(profile) or {"user_id": str(user["_id"]), "email": user["email"], "full_name": user["full_name"], "skills": [], "education": [], "experience": [], "projects": [], "completion": profile_completion({"full_name": user["full_name"]})}
 
 

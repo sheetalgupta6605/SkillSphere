@@ -1,0 +1,264 @@
+/* ============================================================
+   THEME-SAFE FORM CONTROLS
+   All selectors use !important to beat any component-level
+   specificity (e.g. .management-toolbar input, .job-search input).
+   color-scheme syncs the native UA chrome (caret, scrollbar,
+   select arrow, date picker) with the active theme.
+   ============================================================ */
+
+/* Root variables for the current theme */
+:root {
+  color-scheme: light;
+  --_input-text:  var(--input-text,  #263A35);
+  --_input-bg:    var(--input-bg,    #FFFDF8);
+  --_input-ph:    var(--input-placeholder, #76665D);
+  --_input-bd:    var(--input-border, #B9A596);
+  --_input-focus: var(--input-focus,  #28665D);
+  --_dis-text:    var(--disabled-text,#5E6F67);
+  --_dis-bg:      var(--disabled-bg,  #E5EDE7);
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --_input-text:  var(--input-text,  #FFFDF8);
+  --_input-bg:    var(--input-bg,    #103833);
+  --_input-ph:    var(--input-placeholder, #B7CDC4);
+  --_input-bd:    var(--input-border, #78978D);
+  --_input-focus: var(--input-focus,  #D49A76);
+  --_dis-text:    var(--disabled-text,#B7CDC4);
+  --_dis-bg:      var(--disabled-bg,  #214D47);
+}
+
+/* Universal input/textarea/select – overrides everything */
+input, textarea, select {
+  color:            var(--_input-text)  !important;
+  background-color: var(--_input-bg)   !important;
+  border-color:     var(--_input-bd)   !important;
+  color-scheme:     inherit;
+}
+
+/* Transparent-background wrappers (.job-search input, .shared-search input, etc.)
+   must NOT make text invisible – force the colour but keep the transparent bg */
+.job-search input,
+.shared-search input,
+.chat-compose textarea {
+  color:            var(--_input-text)  !important;
+  background-color: transparent        !important;
+}
+
+input::placeholder, textarea::placeholder {
+  color:   var(--_input-ph) !important;
+  opacity: 1                !important;
+}
+
+input:focus, textarea:focus, select:focus {
+  color:        var(--_input-text)  !important;
+  border-color: var(--_input-focus) !important;
+  outline-color:var(--_input-focus);
+}
+
+select option {
+  color:      var(--_input-text) !important;
+  background: var(--_input-bg)   !important;
+}
+
+/* Disabled state */
+input:disabled, textarea:disabled, select:disabled {
+  color:            var(--_dis-text) !important;
+  background-color: var(--_dis-bg)  !important;
+  opacity: 1 !important;
+  cursor: not-allowed;
+}
+
+/* Checkboxes / radios */
+input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); }
+
+/* Chrome/Edge autofill override – prevents the yellow-on-dark box */
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus,
+input:-webkit-autofill:active {
+  -webkit-text-fill-color: var(--_input-text)  !important;
+  box-shadow: 0 0 0 1000px var(--_input-bg) inset !important;
+  caret-color: var(--_input-text) !important;
+}
+
+/* File picker button */
+input[type="file"]::file-selector-button {
+  color:      var(--primary-text, #FFFDF8);
+  background: var(--deep-teal, #174A45);
+  border:     0;
+  border-radius: 7px;
+  padding: 8px 12px;
+  cursor: pointer;
+}
+
+/* ============================================================
+   BUTTONS – always readable in every theme
+   ============================================================ */
+.primary-button, .primary-button.small {
+  color: var(--primary-text, #FFFDF8) !important;
+}
+button:disabled {
+  color:            var(--_dis-text) !important;
+  background-color: var(--_dis-bg)  !important;
+  border-color:     var(--_input-bd)!important;
+  opacity: 1 !important;
+  cursor: not-allowed;
+}
+
+/* ============================================================
+   BRAND / NAV CHROME
+   ============================================================ */
+.brand-mark { color: var(--primary-text, #FFFDF8); }
+.notification-count { background: var(--deep-teal); color: var(--light-ivory); }
+
+/* ============================================================
+   STATUS BADGES – semantic, theme-aware colours
+   ============================================================ */
+:root .status-selected,:root .status-completed { color:var(--success-strong); background:color-mix(in srgb,var(--success-strong) 15%,var(--card)); }
+:root .status-applied { color:var(--status-info); background:color-mix(in srgb,var(--status-info) 13%,var(--card)); }
+:root .status-under_review,:root .status-processing { color:var(--status-review); background:color-mix(in srgb,var(--status-review) 13%,var(--card)); }
+:root .status-shortlisted { color:var(--status-shortlist); background:color-mix(in srgb,var(--status-shortlist) 13%,var(--card)); }
+:root .status-interview,:root .status-interview_scheduled { color:var(--status-interview); background:color-mix(in srgb,var(--status-interview) 15%,var(--card)); }
+:root .status-rejected,:root .status-failed { color:var(--status-error); background:color-mix(in srgb,var(--status-error) 13%,var(--card)); }
+
+/* Timeline dots */
+:root .timeline-applied { border-color:var(--status-info)!important; background:var(--status-info)!important; }
+:root .timeline-under_review { border-color:var(--status-review)!important; background:var(--status-review)!important; }
+:root .timeline-shortlisted { border-color:var(--status-shortlist)!important; background:var(--status-shortlist)!important; }
+:root .timeline-interview { border-color:var(--status-interview)!important; background:var(--status-interview)!important; }
+:root .timeline-rejected { border-color:var(--status-error)!important; background:var(--status-error)!important; }
+:root .rejected-step { color:var(--status-error); }
+
+/* Accent / icon colours */
+:root h1 em,:root h2 em,:root .feature-icon,:root .row-avatar,:root .resume-icon { color:var(--accent-contrast); }
+
+/* ============================================================
+   SEARCH BARS – readable in every theme
+   ============================================================ */
+.resume-search-form input,
+.resume-search-filters input,
+.resume-search-filters select {
+  color:            var(--_input-text)  !important;
+  background-color: var(--_input-bg)   !important;
+  border-color:     var(--_input-bd)   !important;
+}
+
+/* ============================================================
+   TABLES – header and cell text
+   ============================================================ */
+.shared-table th { color: var(--muted); }
+.shared-table td { color: var(--text); }
+
+/* ============================================================
+   MODALS / DIALOGS
+   ============================================================ */
+.confirm-dialog, .resume-candidate-detail {
+  color: var(--text);
+  background: var(--surface);
+}
+
+/* ============================================================
+   TOOLTIPS / NOTICES
+   ============================================================ */
+.notice-box { color: var(--text); }
+
+/* ============================================================
+   SETTINGS / PROFILE FORMS – explicit overrides
+   ============================================================ */
+.settings-password-form input,
+.application-filters input,
+.application-filters select,
+.application-form input,
+.application-form select,
+.application-form textarea,
+.management-toolbar input,
+.management-toolbar select,
+.dashboard-panel select,
+.interview-form input,
+.interview-form select,
+.interview-form textarea,
+.recruiter-job-form input,
+.recruiter-job-form select,
+.recruiter-job-form textarea,
+.detail-form input,
+.detail-form select,
+.detail-form textarea,
+.profile-form input,
+.profile-form select,
+.profile-form textarea,
+.ocr-form-card input,
+.ocr-form-card select,
+.ocr-form-card textarea {
+  color:            var(--_input-text)  !important;
+  background-color: var(--_input-bg)   !important;
+  border-color:     var(--_input-bd)   !important;
+}
+.settings-password-form input:focus,
+.application-filters input:focus,
+.application-filters select:focus,
+.application-form input:focus,
+.application-form select:focus,
+.application-form textarea:focus,
+.management-toolbar input:focus,
+.management-toolbar select:focus,
+.dashboard-panel select:focus,
+.interview-form input:focus,
+.interview-form select:focus,
+.interview-form textarea:focus {
+  border-color: var(--_input-focus) !important;
+}
+
+/* ============================================================
+   RESUME PREVIEW FRAME – keep white only inside the iframe
+   ============================================================ */
+.resume-preview-frame {
+  background: var(--_input-bg);
+  border-color: var(--border);
+}
+/* The iframe itself should stay white (PDF/HTML content) */
+.resume-preview-frame iframe { background: #fff; }
+
+/* ============================================================
+   LABEL TEXT – always readable
+   ============================================================ */
+label { color: var(--muted); }
+.ocr-form-card label,
+.match-controls label {
+  color: var(--text);
+}
+
+/* ============================================================
+   SNAP / OCR TEXTAREA
+   ============================================================ */
+.ocr-textarea {
+  color:            var(--_input-text)  !important;
+  background-color: var(--_input-bg)   !important;
+}
+
+/* ============================================================
+   CHAT COMPOSE TEXTAREA
+   ============================================================ */
+.chat-compose textarea {
+  color:            var(--_input-text)  !important;
+  background-color: var(--_input-bg)   !important;
+}
+
+/* ============================================================
+   NUMBER / DATE INPUT BROWSER CHROME
+   ============================================================ */
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button { opacity: 1; }
+
+/* Force correct caret colour so cursor is always visible */
+input, textarea { caret-color: var(--_input-text); }
+
+/* Keep form labels easy to scan across every workspace and theme. */
+label { font-weight: 500; }
+label small { font-weight: 400; }
+
+.my-question-bank-page .question-bank-form label {
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+}

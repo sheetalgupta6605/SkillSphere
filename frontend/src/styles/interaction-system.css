@@ -1,0 +1,187 @@
+/* Shared, theme-aware interaction styles. Keep behavior in the components. */
+:root {
+  --interaction-hover-bg: var(--dark-teal);
+  --interaction-hover-text: var(--light-ivory);
+  --interaction-hover-border: var(--dark-teal);
+  --interactive-card-hover-bg: color-mix(in srgb, var(--deep-teal) 5%, var(--card));
+  --interactive-card-hover-border: color-mix(in srgb, var(--deep-teal) 34%, var(--border));
+  --danger-hover-bg: #8C4238;
+  --danger-hover-text: #FFFFFF;
+}
+
+:root[data-theme='dark'] {
+  --interaction-hover-bg: #F8FAFC;
+  --interaction-hover-text: #102D45;
+  --interaction-hover-border: #F8FAFC;
+  --interactive-card-hover-bg: color-mix(in srgb, #F8FAFC 7%, var(--card));
+  --interactive-card-hover-border: color-mix(in srgb, #F8FAFC 34%, var(--border));
+  --danger-hover-bg: #F0AAA5;
+  --danger-hover-text: #102D45;
+}
+
+/* Compact, consistent action sizing across all three workspaces. */
+.primary-button,
+.secondary-button,
+button.text-button,
+button.back-link {
+  min-height: 38px;
+  padding: 8px 13px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: center;
+  text-decoration: none;
+  white-space: normal;
+  transition: color .16s ease, background-color .16s ease, border-color .16s ease,
+    box-shadow .16s ease, transform .16s ease;
+}
+
+.primary-button {
+  color: var(--button-text, #fff) !important;
+  background: var(--button-bg, var(--deep-teal));
+  border-color: var(--button-bg, var(--deep-teal));
+}
+
+.secondary-button,
+button.text-button,
+button.back-link {
+  color: var(--site-navigation-text, var(--deep-teal)) !important;
+  background: var(--card, #fff);
+  border-color: var(--secondary-border, var(--border));
+}
+
+:root[data-theme='dark'] .secondary-button,
+:root[data-theme='dark'] button.text-button,
+:root[data-theme='dark'] button.back-link {
+  color: var(--text, #f8fafc) !important;
+}
+
+.primary-button:hover:not(:disabled),
+.secondary-button:hover:not(:disabled),
+button.text-button:hover:not(:disabled),
+button.back-link:hover:not(:disabled),
+.icon-button:hover:not(:disabled) {
+  color: var(--interaction-hover-text) !important;
+  background: var(--interaction-hover-bg) !important;
+  border-color: var(--interaction-hover-border) !important;
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--text) 12%, transparent);
+  text-decoration: none;
+}
+
+/* Cover custom action, tab, and icon buttons that do not use a shared class. */
+button:hover:not(:disabled) {
+  color: var(--interaction-hover-text) !important;
+  background-color: var(--interaction-hover-bg) !important;
+  border-color: var(--interaction-hover-border) !important;
+}
+
+.primary-button:hover:not(:disabled) { transform: translateY(-1px); }
+.primary-button:active:not(:disabled),
+.secondary-button:active:not(:disabled),
+button.text-button:active:not(:disabled) { transform: translateY(0); }
+
+button.text-button.danger-text,
+.secondary-button.danger-text {
+  color: var(--error) !important;
+  border-color: color-mix(in srgb, var(--error) 45%, var(--border));
+}
+
+button.text-button.danger-text:hover:not(:disabled),
+.secondary-button.danger-text:hover:not(:disabled) {
+  color: var(--danger-hover-text) !important;
+  background: var(--danger-hover-bg) !important;
+  border-color: var(--danger-hover-bg) !important;
+}
+
+.primary-button:disabled,
+.secondary-button:disabled,
+button.text-button:disabled,
+.icon-button:disabled {
+  cursor: not-allowed;
+  opacity: .62;
+  box-shadow: none;
+  transform: none;
+}
+
+.icon-button {
+  width: 38px;
+  min-width: 38px;
+  height: 38px;
+  min-height: 38px;
+  padding: 0;
+  display: inline-grid;
+  place-items: center;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  color: var(--accent);
+  background: var(--card);
+  transition: color .16s ease, background-color .16s ease, border-color .16s ease, box-shadow .16s ease;
+}
+
+button:focus-visible,
+a:focus-visible,
+[role='button']:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--accent) 52%, transparent);
+  outline-offset: 2px;
+}
+
+/* Keep navigation recognizable while giving every item a clear hover target. */
+.nav-links button,
+.side-link,
+.profile-menu-panel [role='menuitem'],
+.breadcrumbs button {
+  border-radius: 8px;
+  transition: color .16s ease, background-color .16s ease, border-color .16s ease;
+}
+
+.nav-links button:hover,
+.side-link:not(.active):not([aria-current='page']):hover,
+.profile-menu-panel [role='menuitem']:hover,
+.breadcrumbs button:hover {
+  color: var(--interaction-hover-text) !important;
+  background-color: var(--interaction-hover-bg) !important;
+}
+
+.side-link.active:hover,
+.side-link[aria-current='page']:hover {
+  filter: brightness(1.08);
+}
+
+/* Links use a compact contrast highlight without recoloring their parent. */
+a:not(.brand):hover {
+  color: var(--interaction-hover-text) !important;
+  background-color: var(--interaction-hover-bg);
+  border-radius: 4px;
+  text-decoration: none;
+}
+
+[role='button']:hover {
+  color: var(--interaction-hover-text);
+  background-color: var(--interaction-hover-bg);
+}
+
+/* Interactive cards get a subtle surface cue; their nested controls keep their own colors. */
+:is(.job-card, .management-card, .feature-card, .stat-card, .dashboard-card,
+  .settings-card, .match-job-card, .analysis-result-section,
+  .application-card, .resume-saved-search, .clickable-card):has(a, button, [role='button']):hover {
+  border-color: var(--interactive-card-hover-border);
+  background-color: var(--interactive-card-hover-bg);
+  box-shadow: 0 10px 26px color-mix(in srgb, var(--text) 9%, transparent);
+}
+
+@media (max-width: 600px) {
+  .primary-button,
+  .secondary-button,
+  button.text-button,
+  button.back-link {
+    min-height: 36px;
+    padding: 8px 11px;
+    font-size: 12px;
+  }
+}

@@ -9,6 +9,8 @@ from app.database.indexes import create_indexes
 from app.routers import (
     admin,
     applications,
+    candidate_assistant,
+    assessment,
     auth,
     candidates,
     companies,
@@ -73,10 +75,13 @@ app.include_router(matching.router)
 app.include_router(matching.job_match_router)
 app.include_router(matching.resume_analysis_router)
 app.include_router(recruiter.router)
+app.include_router(assessment.router)
+app.include_router(assessment.admin_question_router)
 app.include_router(resume_search.router)
 app.include_router(companies.router)
 app.include_router(admin.router)
 app.include_router(applications.router)
+app.include_router(candidate_assistant.router)
 app.include_router(notifications.router)
 app.include_router(messages.router)
 app.include_router(realtime.router)

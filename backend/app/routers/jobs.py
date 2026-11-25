@@ -58,6 +58,11 @@ async def attach_company_details(db, jobs: list[dict]) -> list[dict]:
         company = company_by_id.get(str(job.get("company_id", ""))) or company_by_recruiter.get(job.get("recruiter_id"), {})
         linked_id = company.get("_id") or job.get("company_id")
         job["company_id"] = str(linked_id) if linked_id else None
+        if company and company.get("publicly_visible") is False:
+            job["company_name"] = "Confidential employer"
+            for private_field in ("company_description", "website", "company_location", "company_logo", "industry"):
+                job.pop(private_field, None)
+            continue
         for field, value in (("company_name", company.get("company_name")), ("company_description", company.get("description")), ("website", company.get("website")), ("company_location", company.get("location")), ("company_logo", company.get("logo_url") or company.get("logo")), ("industry", company.get("industry"))):
             if value:
                 job[field] = value
@@ -194,8 +199,8 @@ async def update_job(job_id: str, payload: JobCreate, user=Depends(require_role(
     current = await db.jobs.find_one({"_id": ObjectId(job_id), "recruiter_id": str(user["_id"])})
     if not current:
         raise HTTPException(status_code=404, detail="Job not found")
-    if current.get("status") in {"closed", "rejected"}:
-        raise HTTPException(status_code=409, detail="Closed or rejected jobs cannot be edited.")
+    if current.get("status") == "closed":
+        raise HTTPException(status_code=409, detail="Closed jobs cannot be edited.")
     values = {**payload.model_dump(), "updated_at": datetime.now(timezone.utc)}
     company = await db.companies.find_one({"recruiter_id": str(user["_id"])})
     if company:

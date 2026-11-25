@@ -1,0 +1,25 @@
+/* Recruiter resume discovery */
+.recruiter-resume-search { display:grid; gap:22px; }
+.resume-search-heading,.resume-search-form,.resume-search-actions,.resume-search-result-heading,.resume-candidate-card,.resume-candidate-title,.resume-candidate-meta,.resume-candidate-actions { display:flex; align-items:center; gap:14px; }
+.resume-search-heading,.resume-candidate-card { justify-content:space-between; flex-wrap:wrap; }
+.recruiter-resume-search h1,.recruiter-resume-search h2,.recruiter-resume-search h3 { color:var(--heading); }
+.resume-search-tabs { border-bottom:1px solid var(--border); gap:6px; }
+.resume-search-tabs button { padding:12px 16px; color:var(--muted); border-bottom:2px solid transparent; }
+.resume-search-tabs button.active { color:var(--deep-teal); border-color:var(--copper); font-weight:700; }
+.resume-search-form,.resume-search-filters,.resume-candidate-card,.resume-saved-search,.resume-search-welcome,.candidate-comparison { background:var(--card); border:1px solid var(--border); border-radius:16px; padding:18px; box-shadow:var(--shadow); }
+.resume-search-form input,.resume-search-filters input,.resume-search-filters select { min-width:0; padding:11px 12px; border:1px solid var(--input-border); border-radius:10px; background:var(--input-bg); color:var(--input-text); }
+.resume-search-form input { flex:1; }
+.resume-search-filters,.resume-detail-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(155px,1fr)); gap:14px; }
+.resume-candidate-main { flex:1; min-width:220px; }
+.resume-candidate-list,.resume-saved-list { display:grid; gap:14px; }
+.resume-candidate-meta,.resume-candidate-skills,.resume-search-actions,.resume-candidate-actions { flex-wrap:wrap; }
+.resume-candidate-card p,.recruiter-resume-search .muted { color:var(--muted); }
+.recruiter-resume-search .resume-search-icon,.recruiter-resume-search .status-badge { color:var(--deep-teal); background:var(--pale-sage); }
+.resume-search-recent,.resume-search-welcome { color:var(--muted); }
+.resume-search-modal-backdrop { position:fixed; inset:0; z-index:20; display:grid; place-items:center; padding:20px; background:#10383399; }
+.resume-candidate-detail { width:min(760px, calc(100vw - 32px)); max-width:100%; box-sizing:border-box; max-height:90vh; overflow:auto; padding:clamp(18px, 3vw, 28px); border-radius:18px; background:var(--card); color:var(--text); box-shadow:var(--shadow); overflow-wrap:anywhere; word-break:break-word; min-width:0; }
+.resume-preview-frame iframe { width:100%; min-height:65vh; border:1px solid var(--border); border-radius:10px; }
+.comparison-scroll { overflow-x:auto; }
+.pagination { display:flex; justify-content:center; align-items:center; gap:12px; }
+.mobile-sidebar-toggle { display:inline-grid; place-items:center; width:38px; height:38px; border:1px solid var(--border); border-radius:10px; color:var(--deep-teal); background:var(--card); }
+@media(max-width:760px) { .resume-search-form,.resume-search-heading { align-items:stretch; flex-direction:column; } .resume-candidate-actions { width:100%; } .recruiter-resume-search { gap:16px; } }

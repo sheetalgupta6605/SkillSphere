@@ -821,7 +821,10 @@ async def _candidate_data(
         if not account:
             continue
 
-        resume = resumes.get(candidate_id)
+        # Candidate profile discovery and resume sharing are separate privacy controls.
+        # Legacy profiles without the new flag retain their prior behavior; an explicit
+        # false value prevents resume text and the resume itself from being exposed.
+        resume = resumes.get(candidate_id) if profile.get("resume_discoverable") is not False else None
 
         text = _candidate_search_text(profile, resume)
 

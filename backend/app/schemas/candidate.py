@@ -1,4 +1,5 @@
 from datetime import date
+from typing import Any
 from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, HttpUrl, field_validator, model_validator
@@ -7,8 +8,8 @@ from pydantic import BaseModel, ConfigDict, Field, HttpUrl, field_validator, mod
 class EducationRecord(BaseModel):
     model_config = ConfigDict(extra="allow")
     id: str = Field(default_factory=lambda: str(uuid4()))
-    degree: str = Field(min_length=1, max_length=120)
-    institution: str = Field(min_length=1, max_length=160)
+    degree: str = Field(default="", max_length=120)
+    institution: str = Field(default="", max_length=160)
     field_of_study: str = Field(default="", max_length=120)
     start_year: int | None = Field(default=None, ge=1950, le=2100)
     end_year: int | None = Field(default=None, ge=1950, le=2100)
@@ -19,6 +20,8 @@ class EducationRecord(BaseModel):
     @model_validator(mode="before")
     @classmethod
     def normalize_legacy_fields(cls, value):
+        if isinstance(value, str):
+            return {"degree": "", "institution": "", "raw_text": value[:3000]}
         if isinstance(value, dict):
             value = dict(value)
             value.setdefault("degree", value.get("qualification", ""))
@@ -37,12 +40,12 @@ class EducationRecord(BaseModel):
 class ExperienceRecord(BaseModel):
     model_config = ConfigDict(extra="allow")
     id: str = Field(default_factory=lambda: str(uuid4()))
-    job_title: str = Field(min_length=1, max_length=120)
-    company: str = Field(min_length=1, max_length=160)
+    job_title: str = Field(default="", max_length=120)
+    company: str = Field(default="", max_length=160)
     company_name: str | None = Field(default=None, max_length=160)
     employment_type: str = Field(default="Full-time", max_length=40)
     location: str = Field(default="", max_length=120)
-    start_date: str = Field(min_length=4, max_length=20)
+    start_date: str = Field(default="", max_length=20)
     end_date: str = Field(default="", max_length=20)
     currently_working: bool = False
     description: str = Field(default="", max_length=3000)
@@ -50,6 +53,8 @@ class ExperienceRecord(BaseModel):
     @model_validator(mode="before")
     @classmethod
     def normalize_legacy_fields(cls, value):
+        if isinstance(value, str):
+            return {"job_title": "", "company": "", "start_date": "", "raw_text": value[:3000]}
         if isinstance(value, dict):
             value = dict(value)
             value.setdefault("company", value.get("company_name", ""))
@@ -57,6 +62,8 @@ class ExperienceRecord(BaseModel):
 
     @model_validator(mode="after")
     def valid_dates(self):
+        if not self.start_date:
+            return self
         try:
             start = date.fromisoformat(self.start_date[:10])
             end = date.fromisoformat(self.end_date[:10]) if self.end_date and not self.currently_working else None
@@ -70,9 +77,11 @@ class ExperienceRecord(BaseModel):
 class ProjectRecord(BaseModel):
     model_config = ConfigDict(extra="allow")
     id: str = Field(default_factory=lambda: str(uuid4()))
-    name: str = Field(min_length=1, max_length=140)
+    name: str = Field(default="", max_length=140)
+    role: str = Field(default="", max_length=120)
     description: str = Field(default="", max_length=3000)
     technologies: list[str] = Field(default_factory=list, max_length=40)
+    responsibilities: list[str] = Field(default_factory=list, max_length=40)
     project_link: HttpUrl | None = None
     github_link: HttpUrl | None = None
 
@@ -93,6 +102,8 @@ class ProjectRecord(BaseModel):
     @model_validator(mode="before")
     @classmethod
     def normalize_legacy_fields(cls, value):
+        if isinstance(value, str):
+            return {"name": "", "raw_text": value[:3000]}
         if isinstance(value, dict):
             value = dict(value)
             value.setdefault("name", value.get("project_name", ""))
@@ -119,14 +130,18 @@ class CandidateProfileUpdate(BaseModel):
     employment_status: str | None = Field(default=None, max_length=40)
     profile_photo: HttpUrl | None = None
     skills: list[str] = Field(default_factory=list, max_length=100)
+    technical_skills: list[str] = Field(default_factory=list, max_length=100)
+    soft_skills: list[str] = Field(default_factory=list, max_length=100)
     education: list[EducationRecord] = Field(default_factory=list, max_length=30)
     experience: list[ExperienceRecord] = Field(default_factory=list, max_length=50)
     projects: list[ProjectRecord] = Field(default_factory=list, max_length=50)
-    certifications: list[dict] = Field(default_factory=list, max_length=50)
+    certifications: list[Any] = Field(default_factory=list, max_length=50)
+    internships: list[Any] = Field(default_factory=list, max_length=50)
     linkedin: HttpUrl | None = None
     github: HttpUrl | None = None
     portfolio: HttpUrl | None = None
     recruiter_discoverable: bool = False
+    resume_discoverable: bool = False
 
     @field_validator("linkedin", "github", "portfolio", "profile_photo", mode="before")
     @classmethod

@@ -34,7 +34,7 @@ function jobLogo(job, className = "company-dot") {
   return src ? <img className={`${className} company-logo`} src={src} alt={`${job.company_name || "Company"} logo`} onError={event => { event.currentTarget.style.display = "none"; }}/> : <span className={className}>{job.company_name?.trim()?.[0] || ""}</span>;
 }
 
-export function Jobs({ user, onNavigate }) {
+export function Jobs({ user, onNavigate, onRequireLogin, embedded = false }) {
   const [searchParams, setSearchParams] = useSearchParams();
   const location = useLocation();
   const navigationType = useNavigationType();
@@ -84,7 +84,10 @@ export function Jobs({ user, onNavigate }) {
   function update(key, value) { setFilters(current => ({ ...current, [key]: value })); setPage(1); }
   function clearFilters() { setFilters(DEFAULT_FILTERS); setPage(1); }
   async function toggleSave(jobId) {
-    if (!user) return onNavigate("login");
+    if (!user) {
+      if (onRequireLogin) return onRequireLogin("save-job", embedded ? "explore-jobs" : "");
+      return onNavigate("login");
+    }
     if (user.role !== "candidate") { setError("Only candidates can save jobs."); return; }
     const isSaved = savedIds.has(jobId);
     try {
@@ -98,7 +101,7 @@ export function Jobs({ user, onNavigate }) {
     onNavigate(`job-${jobId}`);
   }
 
-  return <section className="jobs-page">
+  return <section className={`jobs-page ${embedded ? "home-jobs-list" : ""}`}>
     <div className="page-heading"><div><span className="eyebrow">Explore opportunities</span><h1>{user?.role === "candidate" ? "Find Your Next Opportunity" : <>Find work that <em>fits.</em></>}</h1><p className="muted">{user?.role === "candidate" ? "Explore opportunities that match your skills, interests and career goals." : loading ? "Searching live jobs…" : `${result.total} matching ${result.total === 1 ? "opportunity" : "opportunities"}`}</p>{user?.role === "candidate" && <p className="muted">{loading ? "Loading published jobs…" : `${result.total} ${result.total === 1 ? "job" : "jobs"} available`}</p>}</div><SearchInput value={filters.keyword} onChange={value => update("keyword", value)} label="Search jobs, skills, or companies" placeholder="Title, skills, company, keywords"/></div>
     <button type="button" className="secondary-button filter-drawer-toggle" aria-expanded={filtersOpen} onClick={() => setFiltersOpen(open => !open)}>{filtersOpen ? "Hide filters" : "Filters"}</button>
     <div className={`filters ${filtersOpen ? "filters-open" : ""}`} aria-label="Job filters">
@@ -108,7 +111,7 @@ export function Jobs({ user, onNavigate }) {
       <label className="filter-field"><span>Work mode</span><select value={filters.workMode} onChange={event => update("workMode", event.target.value)}><option value="">Any work mode</option><option value="remote">Remote</option><option value="hybrid">Hybrid</option><option value="on-site">On-site</option></select></label>
       <label className="filter-field"><span>Experience</span><input placeholder="e.g. 2 years" value={filters.experience} onChange={event => update("experience", event.target.value)}/></label>
       <label className="filter-field"><span>Skills (comma separated)</span><input list="skill-options" placeholder="React, Python" value={filters.skills} onChange={event => update("skills", event.target.value)}/><datalist id="skill-options">{SKILL_OPTIONS.map(option => <option value={option} key={option}/>)}</datalist></label>
-      <label className="filter-field"><span>Minimum salary</span><input type="number" min="0" step="1000" placeholder="Annual amount" value={filters.salaryMin} onChange={event => update("salaryMin", event.target.value)}/></label>
+      {/* <label className="filter-field"><span>Minimum salary</span><input type="number" min="0" step="1000" placeholder="Annual amount" value={filters.salaryMin} onChange={event => update("salaryMin", event.target.value)}/></label> */}
       <label className="filter-field"><span>Date posted</span><select value={filters.postedDays} onChange={event => update("postedDays", event.target.value)}><option value="">Any time</option><option value="1">Past 24 hours</option><option value="7">Past week</option><option value="30">Past month</option><option value="90">Past 3 months</option></select></label>
       <label className="filter-field"><span>Sort by</span><select value={filters.sort} onChange={event => update("sort", event.target.value)}><option value="newest">Newest</option><option value="salary">Highest salary</option><option value="relevance">Relevance</option></select></label>
       <div className="job-filter-actions"><button type="button" className="primary-button" onClick={() => { setPage(1); load(1, true); }}>Search jobs</button>{Object.entries(filters).some(([key, value]) => key !== "sort" && value) && <button type="button" className="text-button clear-filters" onClick={clearFilters}>Clear all</button>}</div>
@@ -124,7 +127,7 @@ export function Jobs({ user, onNavigate }) {
   </section>;
 }
 
-export function JobDetail({ jobId, user, onNavigate }) {
+export function JobDetail({ jobId, user, onNavigate, onNavigateSection, onRequireLogin }) {
   const [job, setJob] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -182,7 +185,10 @@ export function JobDetail({ jobId, user, onNavigate }) {
   }, [jobId, user]);
 
   async function toggleSave() {
-    if (!user) return onNavigate("login");
+    if (!user) {
+      if (onRequireLogin) return onRequireLogin("save-job");
+      return onNavigate("login");
+    }
     if (user.role !== "candidate") { setError("Only candidates can save jobs."); return; }
     setSaving(true);
     try {
@@ -204,7 +210,10 @@ export function JobDetail({ jobId, user, onNavigate }) {
   const applicable = Boolean(activeAnalysis && meetsAtsMinimum(activeAnalysis));
 
   async function analyzeResume() {
-    if (!user) return onNavigate("login");
+    if (!user) {
+      if (onRequireLogin) return onRequireLogin("analyze-resume");
+      return onNavigate("login");
+    }
     if (user.role !== "candidate") { setError("Resume analysis is available to candidates."); return; }
     if (!selectedResume) { setError("Select a processed resume before analyzing this job."); return; }
     setAnalyzing(true);
@@ -231,10 +240,10 @@ export function JobDetail({ jobId, user, onNavigate }) {
   }
 
   if (loading) return <section className="simple-page job-detail"><LoadingIndicator label="Loading job details…"/></section>;
-  if (!job) return <section className="simple-page job-detail"><StatusMessage>{error || "This job is unavailable or no longer accepting applications."}</StatusMessage><button className="secondary-button" onClick={() => onNavigate("jobs")}>← Back to job search</button></section>;
+  if (!job) return <section className="simple-page job-detail"><StatusMessage>{error || "This job is unavailable or no longer accepting applications."}</StatusMessage><button className="secondary-button" onClick={() => onNavigateSection ? onNavigateSection("explore-jobs") : onNavigate("jobs")}>← Back to Explore Jobs</button></section>;
 
   return <section className="simple-page job-detail">
-    <button className="back-link" onClick={() => onNavigate("jobs")}>← Back to job search</button>
+    <button className="back-link" onClick={() => onNavigateSection ? onNavigateSection("explore-jobs") : onNavigate("jobs")}>← Back to Explore Jobs</button>
     <div className="job-detail-hero"><div><span className="eyebrow">{[job.company_name, job.company_location, job.location].filter(Boolean).join(" · ")}</span><h1>{job.title}</h1><p className="muted">{[job.job_type, workModeLabel(job), job.experience_range, job.salary_range].filter(Boolean).join(" · ")}</p></div>{jobLogo(job, "company-dot job-detail-logo")}</div>
 
     {user?.role === "candidate" && (
@@ -289,6 +298,7 @@ export function JobDetail({ jobId, user, onNavigate }) {
               Apply Now
             </button>
           )}
+          {!user && <button className="primary-button" onClick={() => onRequireLogin ? onRequireLogin("apply-job") : onNavigate("login")}>Sign in to apply</button>}
         </>
       )}
     </div>

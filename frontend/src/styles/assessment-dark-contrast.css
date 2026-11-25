@@ -1,0 +1,185 @@
+/* Keep the recruiter assessment form aligned with the app's dark Questions theme. */
+:root[data-theme='dark'] .dashboard-shell:has(.recruiter-assessment-page) {
+  --bg:#0E1A2B;
+  --surface:#14243A;
+  --card:#1C2F49;
+  --text:#E5E7EB;
+  --heading:#F9FAFB;
+  --muted:#C5D0DF;
+  --border:#314967;
+  --accent:#8FB9DA;
+  --accent2:#B7CBE0;
+  --deep-teal:#163E59;
+  --dark-teal:#102D45;
+  --medium-teal:#245B80;
+  --copper:#8FB9DA;
+  --ivory:#0E1A2B;
+  --light-ivory:#FFFFFF;
+  --pale-sage:#263A52;
+  --input-bg:#14243A;
+  --input-text:#F3F6FA;
+  --input-placeholder:#AAB9CB;
+  --input-border:#435A78;
+  --input-focus:#8FB9DA;
+  --button-bg:#245B80;
+  --button-text:#FFFFFF;
+  --button-hover:#F8FAFC;
+  --secondary-border:#6F9FC6;
+  --site-heading-text:#F9FAFB;
+  --site-card-title-text:#F3F4F6;
+  --site-body-text:#E5E7EB;
+  --site-secondary-text:#D1D9E4;
+  --site-navigation-text:#F3F4F6;
+  --site-active-navigation-text:#93C5FD;
+  --site-link-text:#93C5FD;
+}
+
+:root[data-theme='dark'] .recruiter-assessment-page {
+  --assessment-page:#0E1A2B;
+  --assessment-card:#1C2F49;
+  --assessment-accent:#8FB9DA;
+  --assessment-text:#F3F6FA;
+  --assessment-muted:#C5D0DF;
+  --assessment-border:#354B68;
+  background:var(--assessment-page);
+  color:var(--assessment-text);
+}
+:root[data-theme='dark'] .recruiter-assessment-page > .dashboard-panel,
+:root[data-theme='dark'] .recruiter-assessment-page .management-card {
+  border-color:var(--assessment-border);
+  background:var(--assessment-card);
+  color:var(--assessment-text);
+  box-shadow:0 8px 24px rgba(0,0,0,.18);
+}
+:root[data-theme='dark'] .recruiter-assessment-page .dashboard-panel .dashboard-panel,
+:root[data-theme='dark'] .recruiter-assessment-page .management-card .dashboard-panel {
+  border-color:var(--assessment-border);
+  background:#14243A;
+}
+:root[data-theme='dark'] .recruiter-assessment-page label,
+:root[data-theme='dark'] .recruiter-assessment-page .checkbox-row,
+:root[data-theme='dark'] .recruiter-assessment-page .question-select-copy strong,
+:root[data-theme='dark'] .recruiter-assessment-page .management-card h3,
+:root[data-theme='dark'] .recruiter-assessment-page .management-card .row-main strong {
+  color:var(--assessment-text);
+}
+:root[data-theme='dark'] .recruiter-assessment-page input:not([type='checkbox']),
+:root[data-theme='dark'] .recruiter-assessment-page select,
+:root[data-theme='dark'] .recruiter-assessment-page textarea {
+  border-color:var(--assessment-border);
+  background:#14243A;
+  color:#F3F6FA;
+  color-scheme:dark;
+}
+:root[data-theme='dark'] .recruiter-assessment-page input::placeholder,
+:root[data-theme='dark'] .recruiter-assessment-page textarea::placeholder {
+  color:#AAB9CB;
+  opacity:1;
+}
+:root[data-theme='dark'] .recruiter-assessment-page select option {
+  color:#F3F6FA;
+  background:#14243A;
+}
+:root[data-theme='dark'] .recruiter-assessment-page .question-select-row,
+:root[data-theme='dark'] .recruiter-assessment-page .management-card .data-row {
+  border-color:var(--assessment-border);
+  background:#1C2F49;
+  color:var(--assessment-text);
+}
+:root[data-theme='dark'] .recruiter-assessment-page .question-select-row:hover,
+:root[data-theme='dark'] .recruiter-assessment-page .question-select-row:has(.question-select-checkbox:checked) {
+  border-color:#8FB9DA;
+  background:#263A52;
+}
+:root[data-theme='dark'] .recruiter-assessment-page .question-select-copy small,
+:root[data-theme='dark'] .recruiter-assessment-page .management-card p,
+:root[data-theme='dark'] .recruiter-assessment-page .data-row p,
+:root[data-theme='dark'] .recruiter-assessment-page .management-card .row-main small {
+  color:var(--assessment-muted);
+}
+:root[data-theme='dark'] .recruiter-assessment-page .management-card .status-badge {
+  border-color:#435A78;
+  background:#263A52;
+  color:#C8E0F5;
+}
+:root[data-theme='dark'] .recruiter-assessment-page .eyebrow,
+:root[data-theme='dark'] .recruiter-assessment-page .page-heading h1 em {
+  color:#8FB9DA;
+}
+:root[data-theme='dark'] .recruiter-assessment-page .primary-button {
+  border-color:#245B80;
+  background:#245B80;
+  color:#FFFFFF;
+}
+:root[data-theme='dark'] .recruiter-assessment-page .secondary-button {
+  border-color:#6F9FC6;
+  background:#1C2F49;
+  color:#EAF4FC;
+}
+
+/* Applicant details used to force light surfaces even when the saved theme was dark. */
+:root[data-theme='dark'] .dashboard-shell:has(.applicant-detail-page) {
+  --bg:#0E1A2B;
+  --surface:#14243A;
+  --card:#1C2F49;
+  --text:#E5E7EB;
+  --heading:#F9FAFB;
+  --muted:#C5D0DF;
+  --border:#314967;
+  --site-heading-text:#F9FAFB;
+  --site-card-title-text:#F3F4F6;
+  --site-body-text:#E5E7EB;
+  --site-secondary-text:#D1D9E4;
+  --site-navigation-text:#F3F4F6;
+  --site-active-navigation-text:#93C5FD;
+  --site-link-text:#93C5FD;
+  --applicant-page:#0E1A2B;
+  --applicant-card:#1C2F49;
+  --applicant-border:#314967;
+  --applicant-text:#E5E7EB;
+  --applicant-muted:#C5D0DF;
+  --applicant-copper:#8FB9DA;
+  --applicant-deep:#245B80;
+}
+:root[data-theme='dark'] .applicant-detail-page {
+  --applicant-page:#0E1A2B;
+  --applicant-card:#1C2F49;
+  --applicant-border:#314967;
+  --applicant-text:#E5E7EB;
+  --applicant-muted:#C5D0DF;
+  --applicant-copper:#8FB9DA;
+  --applicant-deep:#245B80;
+  background:var(--applicant-page);
+  color:var(--applicant-text);
+}
+:root[data-theme='dark'] .applicant-detail-page .dashboard-panel,
+:root[data-theme='dark'] .applicant-detail-page .candidate-profile-sections > section,
+:root[data-theme='dark'] .applicant-detail-page .candidate-profile-item,
+:root[data-theme='dark'] .applicant-detail-page .interview-saved,
+:root[data-theme='dark'] .applicant-detail-page .assign-assessment-row {
+  border-color:var(--applicant-border);
+  background:#1C2F49;
+  color:var(--applicant-text);
+}
+:root[data-theme='dark'] .applicant-detail-page .secondary-button {
+  border-color:#526984;
+  background:#1C2F49;
+  color:#EAF4FC;
+}
+:root[data-theme='dark'] .applicant-detail-page input,
+:root[data-theme='dark'] .applicant-detail-page select,
+:root[data-theme='dark'] .applicant-detail-page textarea {
+  border-color:#526984;
+  background:#14243A;
+  color:#F3F6FA;
+  color-scheme:dark;
+}
+:root[data-theme='dark'] .applicant-detail-page .status-badge {
+  border-color:#526984;
+  background:#263A52;
+  color:#E5E7EB;
+}
+
+@media (max-width:760px) {
+  .recruiter-assessment-page .form-grid { grid-template-columns:1fr; }
+}

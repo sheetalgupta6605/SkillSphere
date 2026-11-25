@@ -1,33 +1,17 @@
 from calendar import month_abbr
 from datetime import datetime, timezone
+from typing import Literal
 
 from bson import ObjectId
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel
 
 from app.database import get_database
 from app.database.profiles import find_candidate_profile, profile_completion
 from app.dependencies import require_role
-from app.services.notifications import create_notification
 from app.routers.jobs import active_jobs_query
 
 router = APIRouter(prefix="/api/admin", tags=["Admin"])
-
-
-class UserStatusUpdate(BaseModel):
-    is_active: bool
-
-
-class JobRejection(BaseModel):
-    reason: str = Field(min_length=5, max_length=1000)
-
-    @field_validator("reason")
-    @classmethod
-    def trim_reason(cls, value):
-        value = value.strip()
-        if len(value) < 5:
-            raise ValueError("Rejection reason must have at least 5 characters")
-        return value
 
 
 def serialize(value: dict) -> dict:
@@ -50,14 +34,12 @@ async def dashboard(_: dict = Depends(require_role("admin")), db=Depends(get_dat
     companies = await db.companies.count_documents({})
     total_jobs = await db.jobs.count_documents({})
     active = await db.jobs.count_documents(active_jobs_query(now))
-    pending = await db.jobs.count_documents({"status": {"$in": ["pending", "pending_approval"]}})
     applications = await db.applications.count_documents({})
     shortlisted = await db.applications.count_documents({"status": "shortlisted"})
     interviews = await db.applications.count_documents({"status": {"$in": ["interview", "interview_scheduled"]}})
     recent_users = await db.users.find({}, {"password_hash": 0, "auth_version": 0, "password_reset_token_hash": 0, "password_reset_expires_at": 0}).sort("created_at", -1).to_list(length=6)
     recent_jobs = await db.jobs.find({}).sort("created_at", -1).to_list(length=6)
-    pending_jobs = await db.jobs.find({"status": {"$in": ["pending", "pending_approval"]}}).sort("created_at", -1).to_list(length=6)
-    recent_job_ids = {str(job["_id"]): job for job in [*recent_jobs, *pending_jobs]}
+    recent_job_ids = {str(job["_id"]): job for job in recent_jobs}
     recent_apps = await db.applications.find({}).sort("created_at", -1).to_list(length=8)
     activity = []
     for application in recent_apps:
@@ -76,12 +58,11 @@ async def dashboard(_: dict = Depends(require_role("admin")), db=Depends(get_dat
     activity.sort(key=lambda item: item.get("at") or datetime.min.replace(tzinfo=timezone.utc), reverse=True)
     return {
         "total_users": user_total, "candidates": candidates, "recruiters": recruiters, "companies": companies,
-        "total_jobs": total_jobs, "jobs": total_jobs, "active_jobs": active, "pending_jobs": pending,
+        "total_jobs": total_jobs, "jobs": total_jobs, "active_jobs": active,
         "total_applications": applications, "applications": applications, "shortlisted_candidates": shortlisted,
         "interviews_scheduled": interviews,
         "recent_users": [serialize(value) for value in recent_users],
         "recent_jobs": [serialize(value) for value in recent_jobs],
-        "pending_approvals": [serialize(value) for value in pending_jobs],
         "recent_activity": activity[:12],
     }
 
@@ -190,12 +171,16 @@ async def users(search: str | None = Query(default=None, max_length=120), role: 
     query = {}
     if role in {"candidate", "recruiter", "admin"}:
         query["role"] = role
-    if status in {"active", "disabled"}:
-        query["is_active"] = status == "active"
+    if status == "active":
+        query["$and"] = [{"is_active": {"$ne": False}}, {"account_status": {"$nin": ["blocked", "deactivated"]}}]
+    elif status in {"disabled", "deactivated"}:
+        query["$and"] = [{"$or": [{"is_active": False}, {"account_status": "deactivated"}]}]
+    elif status == "blocked":
+        query["account_status"] = "blocked"
     if search and search.strip():
         import re
         pattern = re.compile(re.escape(search.strip()), re.IGNORECASE)
-        query["$or"] = [{"full_name": {"$regex": pattern}}, {"email": {"$regex": pattern}}]
+        query.setdefault("$and", []).append({"$or": [{"full_name": {"$regex": pattern}}, {"email": {"$regex": pattern}}]})
     cursor = paginate(db.users, query, page, limit)
     values = await cursor.to_list(length=limit)
     total = await db.users.count_documents(query)
@@ -219,23 +204,85 @@ async def user_detail(user_id: str, _: dict = Depends(require_role("admin")), db
     return serialize(value)
 
 
+@router.get("/users/{user_id}/profile")
+async def user_profile_detail(user_id: str, _: dict = Depends(require_role("admin")), db=Depends(get_database)):
+    if not ObjectId.is_valid(user_id):
+        raise HTTPException(status_code=400, detail="Invalid user ID")
+    user = await db.users.find_one({"_id": ObjectId(user_id)})
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    for key in ("password_hash", "password", "hashed_password", "auth_version", "password_reset_token_hash", "password_reset_expires_at", "verification_token_hash"):
+        user.pop(key, None)
+    user_id = str(user["_id"])
+    result = {"account": serialize(user), "profile": None, "company": None, "privacy": {}}
+    if user.get("role") == "candidate":
+        profile = await find_candidate_profile(db, user_id) or {}
+        profile.pop("_id", None)
+        result["profile"] = profile
+        result["privacy"] = {
+            "profile_discoverable": bool(profile.get("recruiter_discoverable", False)),
+            "resume_discoverable": bool(profile.get("resume_discoverable", False)),
+        }
+    elif user.get("role") == "recruiter":
+        profile = await db.recruiters.find_one({"user_id": user_id}) or await db.recruiter_profiles.find_one({"user_id": user_id}) or {}
+        company = await db.companies.find_one({"recruiter_id": user_id})
+        profile.pop("_id", None)
+        if company:
+            company.pop("_id", None)
+        result["profile"] = profile
+        result["company"] = company
+        result["privacy"] = {
+            "recruiter_profile_public": bool(profile.get("publicly_visible", False)),
+            "company_profile_public": bool((company or {}).get("publicly_visible", True)),
+        }
+    return result
+
+
+class UserStatusUpdate(BaseModel):
+    status: Literal["active", "deactivated", "blocked"]
+
+
 @router.patch("/users/{user_id}/status")
-@router.put("/users/{user_id}/status")
-async def update_user_status(user_id: str, payload: UserStatusUpdate, user: dict = Depends(require_role("admin")), db=Depends(get_database)):
+async def update_user_status(user_id: str, payload: UserStatusUpdate, admin: dict = Depends(require_role("admin")), db=Depends(get_database)):
     if not ObjectId.is_valid(user_id):
         raise HTTPException(status_code=400, detail="Invalid user ID")
     target_id = ObjectId(user_id)
     target = await db.users.find_one({"_id": target_id})
     if not target:
         raise HTTPException(status_code=404, detail="User not found")
-    if str(user["_id"]) == user_id and not payload.is_active:
-        raise HTTPException(status_code=409, detail="You cannot disable your own active admin account.")
-    if target.get("role") == "admin" and target.get("is_active", True) and not payload.is_active:
-        active_admins = await db.users.count_documents({"role": "admin", "is_active": {"$ne": False}, "account_status": {"$ne": "disabled"}})
+    if str(target_id) == str(admin.get("_id")) and payload.status != "active":
+        raise HTTPException(status_code=400, detail="You cannot disable your own admin account")
+    if target.get("role") == "admin" and payload.status != "active" and target.get("account_status", "active") == "active":
+        active_admins = await db.users.count_documents({"role": "admin", "is_active": {"$ne": False}, "account_status": {"$nin": ["blocked", "deactivated"]}})
         if active_admins <= 1:
-            raise HTTPException(status_code=409, detail="The last active admin cannot be disabled.")
-    await db.users.update_one({"_id": target_id}, {"$set": {"is_active": payload.is_active, "account_status": "active" if payload.is_active else "disabled", "updated_at": datetime.now(timezone.utc)}, "$inc": {"auth_version": 1}})
-    return {"message": "User status updated", "is_active": payload.is_active}
+            raise HTTPException(status_code=400, detail="The last active admin account cannot be disabled")
+    await db.users.update_one({"_id": target_id}, {"$set": {"account_status": payload.status, "is_active": payload.status == "active", "updated_at": datetime.now(timezone.utc)}, "$inc": {"auth_version": 1}})
+    return {"ok": True, "id": user_id, "account_status": payload.status, "is_active": payload.status == "active"}
+
+
+@router.delete("/users/{user_id}")
+async def delete_user(user_id: str, admin: dict = Depends(require_role("admin")), db=Depends(get_database)):
+    if not ObjectId.is_valid(user_id):
+        raise HTTPException(status_code=400, detail="Invalid user ID")
+    target_id = ObjectId(user_id)
+    target = await db.users.find_one({"_id": target_id})
+    if not target:
+        raise HTTPException(status_code=404, detail="User not found")
+    if str(target_id) == str(admin.get("_id")):
+        raise HTTPException(status_code=400, detail="You cannot delete your own admin account")
+    if target.get("role") == "candidate" and await db.applications.find_one({"candidate_id": user_id, "status": "rejected"}, {"_id": 1}):
+        raise HTTPException(status_code=409, detail="This candidate has a declined application. Preserve their profile, resume, and application history; deactivate or block the account instead.")
+    if target.get("role") == "admin" and target.get("account_status", "active") == "active":
+        active_admins = await db.users.count_documents({"role": "admin", "is_active": {"$ne": False}, "account_status": {"$nin": ["blocked", "deactivated"]}})
+        if active_admins <= 1:
+            raise HTTPException(status_code=400, detail="The last active admin account cannot be deleted")
+    uid = str(target_id)
+    for name, field in (("candidates", "user_id"), ("candidate_profiles", "user_id"), ("recruiters", "user_id"), ("recruiter_profiles", "user_id"), ("notifications", "user_id"), ("user_preferences", "user_id"), ("saved_jobs", "candidate_id"), ("job_views", "candidate_id"), ("saved_candidates", "recruiter_id"), ("saved_searches", "recruiter_id"), ("recruiter_questions", "recruiter_id")):
+        await getattr(db, name).delete_many({field: uid})
+    if target.get("role") == "recruiter":
+        await db.companies.delete_many({"recruiter_id": uid})
+    await db.users.delete_one({"_id": target_id})
+    return {"ok": True, "id": user_id}
 
 
 async def candidate_record(user: dict, db):
@@ -317,8 +364,8 @@ async def company_detail(company_id: str, _: dict = Depends(require_role("admin"
 async def jobs(search: str | None = Query(default=None, max_length=120), status: str | None = None, page: int = Query(default=1, ge=1), limit: int = Query(default=25, ge=1, le=100), _: dict = Depends(require_role("admin")), db=Depends(get_database)):
     import re
     query = {}
-    if status in {"draft", "pending", "pending_approval", "published", "paused", "closed", "rejected"}:
-        query["status"] = {"$in": ["pending", "pending_approval"]} if status in {"pending", "pending_approval"} else status
+    if status in {"draft", "published", "paused", "closed"}:
+        query["status"] = status
     if search and search.strip():
         pattern = re.compile(re.escape(search.strip()), re.IGNORECASE)
         query["$or"] = [{"title": {"$regex": pattern}}, {"company_name": {"$regex": pattern}}, {"location": {"$regex": pattern}}]
@@ -330,49 +377,6 @@ async def jobs(search: str | None = Query(default=None, max_length=120), status:
         value["applicant_count"] = await db.applications.count_documents({"job_id": str(value["_id"])})
         items.append({**serialize(value), "recruiter_name": (recruiter or {}).get("full_name"), "recruiter_email": (recruiter or {}).get("email")})
     return {"items": items, "total": total, "page": page, "pages": (total + limit - 1) // limit}
-
-
-async def decide_job(job_id: str, status: str, admin: dict, db, reason: str | None = None):
-    if not ObjectId.is_valid(job_id):
-        raise HTTPException(status_code=400, detail="Invalid job ID")
-    job = await db.jobs.find_one({"_id": ObjectId(job_id)})
-    if not job:
-        raise HTTPException(status_code=404, detail="Job not found")
-    if job.get("status") not in {"pending", "pending_approval"}:
-        raise HTTPException(status_code=409, detail="Only jobs pending approval can be approved or rejected.")
-    now = datetime.now(timezone.utc)
-    decision = {"status": status, "reason": reason, "at": now, "actor_id": str(admin["_id"]), "actor_role": "admin", "actor_name": admin.get("full_name")}
-    updated = await db.jobs.update_one({"_id": job["_id"], "status": job["status"]}, {"$set": {"status": status, "is_active": status == "published", "updated_at": now, "rejection_reason": reason if status == "rejected" else None}, "$push": {"approval_history": decision, "status_history": {"previous_status": job["status"], "new_status": status, **decision}}})
-    if not updated.modified_count:
-        raise HTTPException(status_code=409, detail="This job was updated by another admin. Refresh and review again.")
-    if job.get("recruiter_id"):
-        await create_notification(db, job["recruiter_id"], f"Job {status}", f"Your job posting {job.get('title', '')} was {status}.{f' Reason: {reason}' if reason else ''}", "job_update", job_id, "/jobs")
-    return {"message": f"Job {status}", "status": status}
-
-
-@router.patch("/jobs/{job_id}/approve")
-async def approve_job(job_id: str, admin: dict = Depends(require_role("admin")), db=Depends(get_database)):
-    return await decide_job(job_id, "published", admin, db)
-
-
-@router.patch("/jobs/{job_id}/reject")
-async def reject_job(job_id: str, payload: JobRejection, admin: dict = Depends(require_role("admin")), db=Depends(get_database)):
-    return await decide_job(job_id, "rejected", admin, db, payload.reason)
-
-
-@router.put("/jobs/{job_id}/status")
-async def legacy_job_status(job_id: str, payload: dict, admin: dict = Depends(require_role("admin")), db=Depends(get_database)):
-    if payload.get("status") == "published":
-        return await decide_job(job_id, "published", admin, db)
-    if payload.get("status") == "rejected":
-        reason = str(payload.get("reason", "Rejected by administrator")).strip()
-        return await decide_job(job_id, "rejected", admin, db, reason)
-    if payload.get("status") not in {"closed", "pending"} or not ObjectId.is_valid(job_id):
-        raise HTTPException(status_code=422, detail="Invalid job status or ID")
-    result = await db.jobs.update_one({"_id": ObjectId(job_id)}, {"$set": {"status": payload["status"], "is_active": False, "updated_at": datetime.now(timezone.utc)}})
-    if not result.matched_count:
-        raise HTTPException(status_code=404, detail="Job not found")
-    return {"message": "Job status updated"}
 
 
 @router.get("/applications")

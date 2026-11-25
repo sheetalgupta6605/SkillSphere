@@ -1,0 +1,167 @@
+/* Recruiter assessment outcomes: responsive results cards and a right-side review drawer. */
+.recruiter-assessment-results-page {
+  --assessment-page: var(--bg);
+  --assessment-card: var(--card);
+  --assessment-accent: var(--accent);
+  --assessment-text: var(--text);
+  --assessment-muted: var(--muted);
+  --assessment-border: var(--border);
+  background: var(--assessment-page);
+  color: var(--assessment-text);
+  gap: 22px;
+}
+:root[data-theme='dark'] .dashboard-shell:has(.recruiter-assessment-results-page) {
+  --bg:#0E1A2B;
+  --surface:#14243A;
+  --card:#1C2F49;
+  --text:#E5E7EB;
+  --heading:#F9FAFB;
+  --muted:#D1D9E4;
+  --border:#314967;
+  --accent:#8FB9DA;
+  --accent2:#B7CBE0;
+  --deep-teal:#163E59;
+  --dark-teal:#102D45;
+  --medium-teal:#245B80;
+  --pale-sage:#263A52;
+  --success:#79D1AE;
+  --error:#F2A6A0;
+  --warning:#F1C27D;
+}
+.recruiter-assessment-results-page .primary-button { color:var(--button-text,#fff); background:var(--button-bg,var(--deep-teal)); border-color:var(--button-bg,var(--deep-teal)); }
+.recruiter-assessment-results-page .secondary-button { color:var(--text); background:var(--card); border-color:var(--border); }
+
+.recruiter-workspace-shell:has(.recruiter-assessment-results-page) .side-label.workspace-active {
+  padding: 10px 12px;
+  border-radius: 9px;
+  color: var(--deep-teal);
+  background: var(--pale-sage);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .08em;
+}
+:root[data-theme='dark'] .recruiter-workspace-shell:has(.recruiter-assessment-results-page) .side-label.workspace-active {
+  color: var(--light-ivory);
+  background: color-mix(in srgb, var(--accent) 28%, var(--surface));
+}
+
+.recruiter-assessment-results-page .results-page-heading { display:flex; justify-content:space-between; align-items:flex-end; }
+.recruiter-assessment-results-page .results-page-heading h1 { margin:7px 0 8px; font-size:clamp(28px,3vw,38px); line-height:1.15; }
+.recruiter-assessment-results-page .results-page-heading .page-intro { max-width:720px; margin:0; color:var(--assessment-muted); line-height:1.6; }
+.recruiter-assessment-results-page .results-summary-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:16px; margin:0; }
+.recruiter-assessment-results-page .results-summary-grid .stat-card { min-height:126px; padding:18px 20px; border:1px solid var(--assessment-border); border-radius:14px; background:var(--assessment-card); box-shadow:0 5px 18px color-mix(in srgb,var(--text) 6%,transparent); }
+.recruiter-assessment-results-page .results-summary-grid .stat-card > span { color:var(--assessment-muted); font-size:13px; font-weight:600; }
+.recruiter-assessment-results-page .results-summary-grid .stat-card > strong { color:var(--assessment-text); font-size:30px; line-height:1.1; }
+.recruiter-assessment-results-page .results-summary-grid .stat-card > small { color:var(--assessment-muted); font-size:12px; }
+.recruiter-assessment-results-page .results-summary-grid .results-cleared > strong { color:var(--success); }
+.recruiter-assessment-results-page .results-summary-grid .results-not-cleared > strong { color:var(--error); }
+.recruiter-assessment-results-page .results-summary-grid .results-pending > strong { color:var(--warning); }
+
+.recruiter-assessment-results-page .outcomes-panel { width:100%; padding:clamp(20px,2.5vw,30px); border:1px solid var(--assessment-border); border-radius:16px; background:var(--assessment-card); box-shadow:0 7px 22px color-mix(in srgb,var(--text) 6%,transparent); }
+.recruiter-assessment-results-page .outcomes-heading { align-items:center; margin-bottom:20px; }
+.recruiter-assessment-results-page .outcomes-heading h2 { margin:5px 0 0; color:var(--assessment-text); font-size:22px; }
+.recruiter-assessment-results-page .results-count { color:var(--assessment-muted); font-size:13px; }
+.recruiter-assessment-results-page .results-filters { display:grid; grid-template-columns:minmax(240px,1fr) minmax(170px,240px); gap:14px; padding:16px; margin-bottom:18px; border:1px solid var(--assessment-border); border-radius:12px; background:color-mix(in srgb,var(--assessment-page) 62%,var(--assessment-card)); }
+.recruiter-assessment-results-page .results-filters label { display:grid; gap:7px; color:var(--assessment-text); font-size:12px; font-weight:600; }
+.recruiter-assessment-results-page .results-filters input,.recruiter-assessment-results-page .results-filters select { width:100%; min-height:40px; border:1px solid var(--assessment-border); border-radius:9px; color:var(--assessment-text); background:var(--assessment-card); padding:9px 12px; }
+.recruiter-assessment-results-page .results-filters input:focus,.recruiter-assessment-results-page .results-filters select:focus { outline:2px solid color-mix(in srgb,var(--assessment-accent) 30%,transparent); outline-offset:1px; }
+.recruiter-assessment-results-page .results-candidate-list { display:grid; gap:14px; }
+.recruiter-assessment-results-page .results-candidate-card { min-width:0; padding:18px; border:1px solid var(--assessment-border); border-radius:13px; background:var(--assessment-card); transition:border-color .18s ease,box-shadow .18s ease,transform .18s ease; }
+.recruiter-assessment-results-page .results-candidate-card:hover { border-color:color-mix(in srgb,var(--assessment-accent) 42%,var(--assessment-border)); box-shadow:0 8px 22px color-mix(in srgb,var(--text) 7%,transparent); transform:translateY(-1px); }
+.recruiter-assessment-results-page .results-candidate-heading { display:flex; justify-content:space-between; align-items:flex-start; gap:16px; }
+.recruiter-assessment-results-page .results-candidate-identity { display:flex; align-items:center; gap:12px; min-width:0; }
+.recruiter-assessment-results-page .results-avatar { width:42px; height:42px; flex:0 0 42px; display:grid; place-items:center; border-radius:50%; color:var(--light-ivory); background:var(--deep-teal); font-size:17px; font-weight:700; }
+:root[data-theme='dark'] .recruiter-assessment-results-page .results-avatar { color:var(--dark-teal); background:var(--copper-soft); }
+.recruiter-assessment-results-page .results-candidate-identity h3 { margin:0; color:var(--assessment-text); font-size:16px; }
+.recruiter-assessment-results-page .results-candidate-identity p { margin:4px 0 2px; color:var(--assessment-muted); font-size:13px; }
+.recruiter-assessment-results-page .results-candidate-identity p span { padding:0 3px; }
+.recruiter-assessment-results-page .results-candidate-identity small { color:var(--assessment-muted); font-size:12px; }
+.recruiter-assessment-results-page .results-candidate-card .status-badge { flex:0 0 auto; padding:6px 10px; border-radius:99px; font-size:11px; font-weight:700; }
+.recruiter-assessment-results-page .results-metrics-grid { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:10px; margin-top:18px; padding:14px 0; border-top:1px solid var(--assessment-border); border-bottom:1px solid var(--assessment-border); }
+.recruiter-assessment-results-page .results-metrics-grid > div { min-width:0; display:grid; gap:5px; }
+.recruiter-assessment-results-page .results-metrics-grid span { color:var(--assessment-muted); font-size:11px; }
+.recruiter-assessment-results-page .results-metrics-grid strong { overflow-wrap:anywhere; color:var(--assessment-text); font-size:14px; font-weight:700; }
+.recruiter-assessment-results-page .results-metrics-grid strong small { color:var(--assessment-muted); font-size:11px; font-weight:500; }
+.recruiter-assessment-results-page .results-card-actions { display:flex; justify-content:flex-end; gap:9px; margin-top:14px; }
+.recruiter-assessment-results-page .results-card-actions button { min-width:112px; }
+.recruiter-assessment-results-page .results-card-actions button:disabled { cursor:not-allowed; opacity:.5; }
+
+.results-drawer-backdrop { position:fixed; inset:0; z-index:60; display:flex; justify-content:flex-end; background:rgba(15,23,42,.46); backdrop-filter:blur(2px); }
+.results-detail-drawer { width:min(760px,94vw); height:100%; display:flex; flex-direction:column; overflow:hidden; border-left:1px solid var(--border); color:var(--text); background:var(--bg); box-shadow:-18px 0 48px rgba(0,0,0,.18); animation:results-drawer-in .2s ease-out; }
+@keyframes results-drawer-in { from { transform:translateX(24px); opacity:.75; } to { transform:translateX(0); opacity:1; } }
+.results-drawer-header { flex:0 0 auto; display:flex; align-items:flex-start; justify-content:space-between; gap:16px; padding:24px 26px 19px; border-bottom:1px solid var(--border); background:var(--card); }
+.results-drawer-header h2 { margin:5px 0; color:var(--heading); font-size:23px; }
+.results-drawer-header p { margin:0; color:var(--muted); font-size:13px; }
+.results-drawer-close { flex:0 0 38px; font-size:23px; }
+.results-drawer-tabs { flex:0 0 auto; display:flex; gap:6px; padding:12px 26px 0; border-bottom:1px solid var(--border); background:var(--card); overflow-x:auto; }
+.results-drawer-tabs button { min-height:40px; padding:9px 12px; border-bottom:2px solid transparent; border-radius:8px 8px 0 0; color:var(--muted); background:transparent; font-size:12px; font-weight:600; white-space:nowrap; }
+.results-drawer-tabs button.active { border-bottom-color:var(--accent); color:var(--accent); background:color-mix(in srgb,var(--accent) 8%,var(--card)); }
+.results-drawer-content { flex:1 1 auto; overflow-y:auto; padding:22px 26px 30px; }
+.results-drawer-footer { flex:0 0 auto; display:flex; justify-content:flex-end; padding:14px 26px; border-top:1px solid var(--border); background:var(--card); }
+.drawer-loading { padding:30px; text-align:center; }
+.drawer-section { padding:19px; margin-bottom:16px; border:1px solid var(--border); border-radius:13px; background:var(--card); }
+.drawer-section > .eyebrow { display:block; margin-bottom:5px; color:var(--accent); }
+.drawer-section h3 { margin:4px 0 16px; color:var(--heading); font-size:17px; }
+.drawer-summary-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; }
+.drawer-summary-grid > div { min-width:0; display:grid; gap:5px; padding:11px; border:1px solid var(--border); border-radius:9px; background:color-mix(in srgb,var(--surface) 52%,var(--card)); }
+.drawer-summary-grid span,.candidate-profile-fields span,.question-answer-detail > span { color:var(--muted); font-size:11px; }
+.drawer-summary-grid strong { overflow-wrap:anywhere; color:var(--text); font-size:13px; }
+.drawer-summary-grid .result-cleared { color:var(--success); }
+.drawer-summary-grid .result-not_cleared { color:var(--error); }
+.topic-performance-list { display:grid; gap:13px; }
+.topic-performance-list > div { display:grid; grid-template-columns:1fr auto; gap:6px 10px; color:var(--text); font-size:12px; }
+.topic-performance-list strong { color:var(--text); font-size:12px; }
+.topic-progress { grid-column:1/-1; height:6px; border-radius:99px; background:var(--border); overflow:hidden; }
+.topic-progress span { display:block; height:100%; border-radius:inherit; background:var(--accent); }
+.drawer-strengths { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:17px; }
+.drawer-strengths > div { padding:12px; border-radius:9px; background:color-mix(in srgb,var(--success) 9%,var(--card)); }
+.drawer-strengths > div:last-child { background:color-mix(in srgb,var(--warning) 9%,var(--card)); }
+.drawer-strengths strong { color:var(--text); font-size:12px; }
+.drawer-strengths p { margin:5px 0 0; color:var(--muted); font-size:12px; line-height:1.55; }
+.question-result-list { display:grid; gap:12px; }
+.question-result-card { padding:14px; border:1px solid var(--border); border-radius:11px; background:color-mix(in srgb,var(--surface) 34%,var(--card)); }
+.question-result-top { display:flex; justify-content:space-between; align-items:center; gap:10px; }
+.question-result-top strong { color:var(--text); font-size:13px; }
+.question-result-status { padding:5px 8px; border-radius:99px; color:var(--muted); background:var(--surface); font-size:10px; font-weight:700; }
+.question-result-status.correct { color:var(--success); background:color-mix(in srgb,var(--success) 12%,var(--card)); }
+.question-result-status.incorrect { color:var(--error); background:color-mix(in srgb,var(--error) 12%,var(--card)); }
+.question-result-status.pending { color:var(--warning); background:color-mix(in srgb,var(--warning) 13%,var(--card)); }
+.question-result-text { margin:12px 0; color:var(--text); font-size:13px; font-weight:600; line-height:1.55; }
+.question-answer-detail { padding-top:9px; margin-top:8px; border-top:1px solid var(--border); }
+.question-answer-detail p { margin:4px 0 0; color:var(--text); font-size:12px; line-height:1.55; overflow-wrap:anywhere; }
+.question-manual-score { margin-top:10px; color:var(--success); font-size:12px; }
+.question-grade-form { display:grid; gap:10px; margin-top:12px; }
+.question-grade-form label { color:var(--text); font-size:12px; }
+.question-grade-form button { justify-self:start; }
+.candidate-profile-fields { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+.candidate-profile-fields > div { min-width:0; padding-bottom:10px; border-bottom:1px solid var(--border); }
+.candidate-profile-fields p { margin:5px 0 0; color:var(--text); font-size:12px; line-height:1.55; overflow-wrap:anywhere; }
+.drawer-section > .secondary-button { margin-top:18px; }
+
+@media (max-width:1050px) {
+  .recruiter-assessment-results-page .results-metrics-grid { grid-template-columns:repeat(3,minmax(0,1fr)); }
+}
+@media (max-width:760px) {
+  .recruiter-assessment-results-page .results-summary-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .recruiter-assessment-results-page .results-metrics-grid { grid-template-columns:repeat(3,minmax(0,1fr)); }
+  .results-drawer-header { padding:19px 17px 15px; }
+  .results-drawer-tabs { padding-inline:17px; }
+  .results-drawer-content { padding:17px 17px 24px; }
+  .results-drawer-footer { padding-inline:17px; }
+}
+@media (max-width:520px) {
+  .recruiter-assessment-results-page { gap:16px; }
+  .recruiter-assessment-results-page .results-summary-grid { gap:10px; }
+  .recruiter-assessment-results-page .results-summary-grid .stat-card { min-height:108px; padding:13px; }
+  .recruiter-assessment-results-page .results-summary-grid .stat-card > strong { font-size:25px; }
+  .recruiter-assessment-results-page .outcomes-panel { padding:15px; }
+  .recruiter-assessment-results-page .results-filters { grid-template-columns:1fr; padding:12px; }
+  .recruiter-assessment-results-page .results-candidate-heading { flex-direction:column; }
+  .recruiter-assessment-results-page .results-metrics-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .recruiter-assessment-results-page .results-card-actions { justify-content:stretch; }
+  .recruiter-assessment-results-page .results-card-actions button { flex:1; min-width:0; }
+  .results-detail-drawer { width:100%; }
+  .drawer-summary-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .candidate-profile-fields { grid-template-columns:1fr; gap:10px; }
+  .drawer-strengths { grid-template-columns:1fr; }
+}

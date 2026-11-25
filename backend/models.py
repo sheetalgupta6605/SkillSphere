@@ -13,6 +13,8 @@ class ApplicationStatus(str, Enum):
     APPLIED = "applied"
     UNDER_REVIEW = "under_review"
     SHORTLISTED = "shortlisted"
+    ROUND_1_CLEARED = "round_1_cleared"
+    ROUND_1_NOT_CLEARED = "round_1_not_cleared"
     INTERVIEW = "interview"
     SELECTED = "selected"
     REJECTED = "rejected"

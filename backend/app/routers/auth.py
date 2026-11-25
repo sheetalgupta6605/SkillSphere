@@ -1,14 +1,18 @@
 from datetime import datetime, timezone
+from pathlib import Path
+from uuid import uuid4
 
 from bson import ObjectId
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
+from fastapi.responses import FileResponse
 from fastapi.security import OAuth2PasswordRequestForm
 from pymongo.errors import DuplicateKeyError, PyMongoError
 
 from app.database import get_database
 from app.dependencies import current_user
-from app.services.notifications import create_notification
+from app.config import settings
 from app.schemas.auth import (
+    AccountUpdate,
     CandidateRegisterRequest,
     ForgotPasswordRequest,
     LoginRequest,
@@ -23,6 +27,13 @@ from app.utils.auth import create_access_token, hash_password, verify_password
 
 
 router = APIRouter(prefix="/api/auth", tags=["Authentication"])
+PROFILE_PICTURE_DIR = Path(settings.upload_directory).resolve().parent / "profile_pictures"
+PROFILE_PICTURE_TYPES = {
+    "image/png": (".png", lambda data: data.startswith(b"\x89PNG\r\n\x1a\n")),
+    "image/jpeg": (".jpg", lambda data: data.startswith(b"\xff\xd8\xff")),
+    "image/webp": (".webp", lambda data: len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP"),
+}
+MAX_PROFILE_PICTURE_BYTES = 2 * 1024 * 1024
 
 
 def user_response(user: dict) -> UserResponse:
@@ -106,6 +117,7 @@ async def _create_user(payload, role: str, db, company_data: dict | None = None)
                 "location": company_data["company_location"].strip(),
                 "description": "",
                 "contact_information": {"email": email, "phone": payload.contact_number},
+                "publicly_visible": True,
                 "created_at": now,
                 "updated_at": now,
             }
@@ -173,14 +185,7 @@ async def register_recruiter(payload: RecruiterRegisterRequest, db=Depends(get_d
         "company_location": payload.company_location,
     }
     result = await _create_user(payload, "recruiter", db, company)
-    await notify_admins_recruiter_registration(db, result)
     return result
-
-
-async def notify_admins_recruiter_registration(db, recruiter):
-    admins = await db.users.find({"role": "admin", "is_active": {"$ne": False}}).to_list(length=100)
-    for admin in admins:
-        await create_notification(db, str(admin["_id"]), "New recruiter registration", f"{recruiter.full_name} registered as a recruiter.", "recruiter_registered", recruiter.id, "/admin-users")
 
 
 @router.post("/register", response_model=UserResponse, status_code=status.HTTP_201_CREATED, deprecated=True)
@@ -195,7 +200,6 @@ async def register_legacy(payload: RegisterRequest, db=Depends(get_database)):
         "company_location": payload.company_location,
     }
     result = await _create_user(payload, "recruiter", db, company)
-    await notify_admins_recruiter_registration(db, result)
     return result
 
 
@@ -204,7 +208,8 @@ async def _authenticate(email: str, password: str, db) -> TokenResponse:
     if not user or not user.get("password_hash") or not verify_password(password, user["password_hash"]):
         raise HTTPException(status_code=401, detail="Invalid email or password")
     if not user.get("is_active", True) or user.get("account_status", "active") != "active":
-        raise HTTPException(status_code=403, detail="Account is disabled")
+        reason = "blocked" if user.get("account_status") == "blocked" else "deactivated"
+        raise HTTPException(status_code=403, detail=f"Account is {reason}")
     return TokenResponse(
         access_token=create_access_token(str(user["_id"]), user["role"], user.get("auth_version", 0)),
         user=user_response(user),
@@ -236,8 +241,87 @@ async def me(user: dict = Depends(current_user)):
     return user_response(user)
 
 
+def account_response(user: dict) -> dict:
+    picture = user.get("profile_picture")
+    return {"id": str(user["_id"]), "full_name": user.get("full_name", ""), "email": user.get("email", ""), "phone": user.get("contact_number", ""), "role": user.get("role"), "profile_picture": picture, "is_active": bool(user.get("is_active", True))}
+
+
+@router.get("/account")
+async def get_account(user: dict = Depends(current_user)):
+    return account_response(user)
+
+
+@router.put("/account")
+async def update_account(payload: AccountUpdate, user: dict = Depends(current_user), db=Depends(get_database)):
+    if user.get("role") not in {"candidate", "recruiter"}:
+        raise HTTPException(status_code=403, detail="Admin account details are read-only")
+    email = str(payload.email).strip().lower()
+    collision = await db.users.find_one({"email": email, "_id": {"$ne": user["_id"]}}, {"_id": 1})
+    if collision:
+        raise HTTPException(status_code=409, detail="Email is already in use")
+    now = datetime.now(timezone.utc)
+    values = {"full_name": payload.full_name, "email": email, "contact_number": payload.phone, "updated_at": now}
+    try:
+        await db.users.update_one({"_id": user["_id"]}, {"$set": values})
+    except DuplicateKeyError as exc:
+        raise HTTPException(status_code=409, detail="Email is already in use") from exc
+    user_id = str(user["_id"])
+    if user.get("role") == "candidate":
+        profile_values = {"full_name": payload.full_name, "email": email, "phone": payload.phone, "contact_number": payload.phone, "updated_at": now}
+        await db.candidates.update_one({"user_id": user_id}, {"$set": profile_values})
+        await db.candidate_profiles.update_one({"user_id": user_id}, {"$set": profile_values})
+    else:
+        profile_values = {"full_name": payload.full_name, "email": email, "contact_number": payload.phone, "updated_at": now}
+        await db.recruiters.update_one({"user_id": user_id}, {"$set": profile_values})
+        await db.recruiter_profiles.update_one({"user_id": user_id}, {"$set": profile_values})
+    return account_response({**user, **values})
+
+
+@router.post("/profile-picture")
+async def upload_profile_picture(file: UploadFile = File(...), user: dict = Depends(current_user), db=Depends(get_database)):
+    if user.get("role") not in {"candidate", "recruiter"}:
+        raise HTTPException(status_code=403, detail="Admin account details are read-only")
+    content_type = (file.content_type or "").lower()
+    metadata = PROFILE_PICTURE_TYPES.get(content_type)
+    if not metadata:
+        raise HTTPException(status_code=415, detail="Upload a PNG, JPEG, or WebP profile picture")
+    data = await file.read(MAX_PROFILE_PICTURE_BYTES + 1)
+    extension, signature_check = metadata
+    if not data or len(data) > MAX_PROFILE_PICTURE_BYTES:
+        raise HTTPException(status_code=413, detail="Profile picture must be 2 MB or smaller")
+    if not signature_check(data):
+        raise HTTPException(status_code=415, detail="The uploaded file does not match its image type")
+    PROFILE_PICTURE_DIR.mkdir(parents=True, exist_ok=True)
+    filename = f"{uuid4().hex}{extension}"
+    (PROFILE_PICTURE_DIR / filename).write_bytes(data)
+    picture_url = f"/api/auth/profile-pictures/{filename}"
+    now = datetime.now(timezone.utc)
+    user_id = str(user["_id"])
+    await db.users.update_one({"_id": user["_id"]}, {"$set": {"profile_picture": picture_url, "updated_at": now}})
+    profile_update = {"profile_picture": picture_url, "profile_photo": picture_url, "updated_at": now}
+    if user.get("role") == "candidate":
+        await db.candidates.update_one({"user_id": user_id}, {"$set": profile_update})
+        await db.candidate_profiles.update_one({"user_id": user_id}, {"$set": profile_update})
+    else:
+        await db.recruiters.update_one({"user_id": user_id}, {"$set": profile_update})
+        await db.recruiter_profiles.update_one({"user_id": user_id}, {"$set": profile_update})
+    return {"profile_picture": picture_url}
+
+
+@router.get("/profile-pictures/{filename}")
+async def get_profile_picture(filename: str):
+    if not filename or "/" in filename or "\\" in filename or not filename.endswith((".png", ".jpg", ".webp")):
+        raise HTTPException(status_code=404, detail="Profile picture not found")
+    path = PROFILE_PICTURE_DIR / filename
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="Profile picture not found")
+    return FileResponse(path)
+
+
 @router.put("/change-password")
 async def change_password(payload: PasswordChangeRequest, user: dict = Depends(current_user), db=Depends(get_database)):
+    if user.get("role") not in {"candidate", "recruiter"}:
+        raise HTTPException(status_code=403, detail="Admin account details are read-only")
     if not verify_password(payload.current_password, user.get("password_hash", "")):
         raise HTTPException(status_code=400, detail="Current password is incorrect")
     await db.users.update_one(

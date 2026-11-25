@@ -2,8 +2,7 @@ import re
 import asyncio
 import json
 
-from google import genai
-from app.services.resume import normalize_skill
+from app.services.resume import normalize_skill, skill_matches_text
 
 
 SKILL_VOCABULARY = (
@@ -27,7 +26,8 @@ def _as_list(value) -> list[str]:
 def _contains(text: str, term: str) -> bool:
     if not term.strip():
         return False
-    return bool(re.search(r"(?<![\w.+#-])" + re.escape(term.strip()) + r"(?![\w.+#-])", text, re.IGNORECASE))
+    pattern = re.sub(r"\\\s+", r"\\s+", re.escape(term.strip()))
+    return bool(re.search(r"(?<![\w.+#-])" + pattern + r"(?![\w.+#-])", text, re.IGNORECASE))
 
 
 def _dedupe_skills(skills: list[str]) -> dict[str, str]:
@@ -43,7 +43,7 @@ def _skills_in_text(text: str, candidates: list[str]) -> dict[str, str]:
     found = {}
     for skill in candidates:
         canonical = normalize_skill(skill)
-        if canonical and (_contains(text, skill) or _contains(text, canonical)):
+        if canonical and (skill_matches_text(text, skill) or skill_matches_text(text, canonical)):
             found.setdefault(canonical, skill.strip())
     return found
 
@@ -275,6 +275,8 @@ Rules:
 """
 
     def generate():
+        from google import genai
+
         client = genai.Client(api_key=settings.gemini_api_key)
 
         return client.models.generate_content(

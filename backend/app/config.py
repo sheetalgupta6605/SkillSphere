@@ -16,6 +16,13 @@ class Settings:
     jwt_algorithm: str = os.getenv("JWT_ALGORITHM", "HS256")
     access_token_expire_minutes: int = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "60"))
 
+    smtp_host: str | None = os.getenv("SMTP_HOST")
+    smtp_port: int = int(os.getenv("SMTP_PORT", "587"))
+    smtp_username: str | None = os.getenv("SMTP_USERNAME")
+    smtp_password: str | None = os.getenv("SMTP_PASSWORD")
+    smtp_from_email: str | None = os.getenv("SMTP_FROM_EMAIL")
+    smtp_use_tls: bool = os.getenv("SMTP_USE_TLS", "true").lower() in {"1", "true", "yes"}
+
     # FRONTEND_URL can be a single URL or comma-separated list of URLs.
     # Both localhost and 127.0.0.1 variants are added automatically in main.py.
 
@@ -30,6 +37,10 @@ class Settings:
     upload_directory: str = os.getenv(
         "UPLOAD_DIRECTORY", str(BACKEND_DIRECTORY / "uploads" / "resumes")
     )
+    proctoring_storage_directory: str = os.getenv(
+        "PROCTORING_STORAGE_DIR", str(BACKEND_DIRECTORY / "private_storage" / "proctoring")
+    )
+    proctoring_max_recording_mb: int = int(os.getenv("PROCTORING_MAX_RECORDING_MB", "150"))
 
 
 settings = Settings()

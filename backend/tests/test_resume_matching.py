@@ -36,6 +36,15 @@ def test_missing_extracted_resume_text_is_rejected():
         analyze_resume_match({"extracted_data": {"raw_text": " "}}, {"required_skills": ["Python"]})
 
 
+def test_skill_matching_ignores_case_and_extra_whitespace():
+    resume = {"extracted_data": {"raw_text": "PYTHON\nREACT   JS\nNode JS", "skills": ["python", "React.js"]}}
+
+    result = analyze_resume_match(resume, {"required_skills": ["Python", "React", "Node.js"]})
+
+    assert result["matched_skills"] == ["Python", "React", "Node.js"]
+    assert result["missing_skills"] == []
+
+
 def test_education_field_mismatch_is_not_counted_as_a_match():
     result = analyze_resume_match(
         {"extracted_data": {"raw_text": "Bachelor of Arts in History", "education": ["Bachelor of Arts in History"]}},

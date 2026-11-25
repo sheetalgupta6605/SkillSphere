@@ -47,6 +47,8 @@ Swagger documentation is available at `http://localhost:8000/docs`.
 
 MongoDB indexes are created during application startup.
 
+Recruiter accept/decline and interview updates are sent by SMTP. Configure `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM_EMAIL`, and, when required, `SMTP_USERNAME` / `SMTP_PASSWORD` in `backend/.env`. Failed delivery is recorded on the application and can be retried from the recruiter application details page. If SMTP is not configured, the application decision is still saved and the UI reports the email as failed with a retry action.
+
 Resume uploads accept PDF only (5 MB, 20 pages maximum) and are stored under the private backend upload directory. PyMuPDF extracts ordinary PDF text; scanned PDFs use local Tesseract OCR via Pytesseract and Pillow. OCR runs only when no usable page text is available. Extracted text and status are stored in the existing `resumes` collection.
 
 ### Windows resume OCR setup

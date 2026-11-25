@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useLocation } from "react-router-dom";
 import { api } from "../lib/api";
 
 const candidateLinks = [
@@ -6,32 +7,80 @@ const candidateLinks = [
   ["resume", "Resume", "▣"], ["jobs", "Find Jobs", "⌕"],
   ["saved", "Saved Jobs", "♡"], ["recently-viewed", "Recently Viewed", "◷"], ["applications", "My Applications", "☷"],
   ["analysis", "Resume Analysis", "◒"],
+  ["assessment-dashboard", "Assessments", "✎"],
+  ["candidate-assessment-results", "Assessment Results", "✓"],
   // ["job-matcher", "AI Job Matcher", "✧"], 
   ["notifications", "Notifications", "♧"],
 ];
 const recruiterLinks = [
-  ["dashboard", "Dashboard", "⌂"], ["company", "Company Profile", "◇"], ["recruiter-profile", "Recruiter Profile", "♙"],
+  ["dashboard", "Dashboard", "⌂"],
   ["jobs", "Manage Jobs", "▣"], ["post-job", "Post a Job", "＋"],
-  ["applicants", "Applicants", "◎"],
+  ["applicants", "Applicants", "◎"], ["question-bank", "Questions", "✎"], ["assessments", "Assessments", "☷"],
   //  ["resume-search", "Resume Search", "⌕"],
   ["notifications", "Notifications", "♧"],
 ];
 const adminLinks = [
-  ["dashboard", "Dashboard", "⌂"], ["admin-users", "Manage Users", "♙"],
+  ["dashboard", "Dashboard", "⌂"], ["admin-users", "Users", "♙"],
   ["admin-candidates", "Candidates", "♙"], ["admin-recruiters", "Recruiters", "♙"],
-  ["admin-companies", "Companies", "◇"], ["admin-jobs", "Job Approvals", "▣"],
-  ["admin-applications", "Applications", "☷"], ["admin-reports", "Reports", "▤"],
-  ["notifications", "Notifications", "♧"],
+  ["admin-companies", "Companies", "◇"], ["admin-jobs", "Jobs", "▣"],
+  ["admin-question-bank", "Question Bank", "✎"],
+  ["admin-applications", "Applications", "☷"], ["admin-reports", "Reports", "▤"], ["admin-proctoring", "Proctoring Reports", "◉"],
 ];
 
 export function ThemeButton({ theme, setTheme }) {
   return <button className="icon-button" onClick={() => setTheme(theme === "dark" ? "light" : "dark")} aria-label="Toggle theme">{theme === "dark" ? "☼" : "☾"}</button>;
 }
 
-export function Navbar({ theme, setTheme, user, onNavigate, onLogout }) {
+export function Navbar({ theme, setTheme, user, onNavigate, onNavigateSection, onLogout }) {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [activeSection, setActiveSection] = useState("home");
+  const location = useLocation();
   function go(target) { setMenuOpen(false); onNavigate(target); }
-  return <nav className="navbar"><button className="brand" onClick={() => go("home")}><span className="brand-mark">S</span> SkillSphere</button><div className={`nav-links ${menuOpen ? "open" : ""}`}><button onClick={() => go("jobs")}>Explore Jobs</button><button onClick={() => go("recruiters")}>For Recruiters</button><button onClick={() => go("about")}>About</button></div><div className="nav-actions"><ThemeButton theme={theme} setTheme={setTheme} />{user ? <><button className="nav-user" onClick={() => go("dashboard")}>{user.full_name}</button><button className="text-button" onClick={onLogout}>Logout</button></> : <><button className="text-button" onClick={() => go("login")}>Login</button><button className="primary-button small" onClick={() => go("register")}>Get Started</button></>}<button className="menu-toggle" onClick={() => setMenuOpen(!menuOpen)} aria-label="Toggle navigation" aria-expanded={menuOpen}>
+  useEffect(() => {
+    if (location.pathname === "/recruiters") { setActiveSection("recruiters"); return; }
+    if (location.pathname === "/about") { setActiveSection("about"); return; }
+    if (location.pathname !== "/") { setActiveSection(""); return; }
+    const ids = ["home", "explore-jobs", "how-it-works", "about"];
+    let frame = 0;
+    const syncActiveSection = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const navbarBottom = document.querySelector(".navbar")?.getBoundingClientRect().bottom || 76;
+        let current = ids[0];
+        for (const id of ids) {
+          const section = document.getElementById(id);
+          if (section && section.getBoundingClientRect().top <= navbarBottom + 28) current = id;
+          else break;
+        }
+        setActiveSection(current);
+      });
+    };
+    syncActiveSection();
+    window.addEventListener("scroll", syncActiveSection, { passive: true });
+    window.addEventListener("resize", syncActiveSection);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", syncActiveSection);
+      window.removeEventListener("resize", syncActiveSection);
+    };
+  }, [location.pathname, location.hash]);
+
+  function goSection(section) {
+    setMenuOpen(false);
+    if (["home", "explore-jobs", "how-it-works", "about"].includes(section)) setActiveSection(section);
+    if (onNavigateSection) onNavigateSection(section);
+    else if (location.pathname === "/") document.getElementById(section)?.scrollIntoView({ behavior: "smooth", block: "start" });
+    else go("home");
+  }
+  const sectionLink = (id, label) => <button className={activeSection === id ? "active" : ""} aria-current={activeSection === id ? "location" : undefined} onClick={() => goSection(id)}>{label}</button>;
+  return <nav className="navbar"><button className="brand" onClick={() => goSection("home")}><span className="brand-mark">S</span> SkillSphere</button><div className={`nav-links ${menuOpen ? "open" : ""}`}>
+    {sectionLink("home", "Home")}
+    {sectionLink("explore-jobs", "Explore Jobs")}
+{sectionLink("how-it-works", "How It Works")}
+    {/* <button onClick={() => go("login")}>For Recruiters</button> */}
+
+    {sectionLink("about", "About")}
+  </div><div className="nav-actions"><ThemeButton theme={theme} setTheme={setTheme} />{user ? <><button className="nav-user" onClick={() => go("dashboard")}>{user.full_name}</button><button className="text-button" onClick={onLogout}>Logout</button></> : <><button className="text-button" onClick={() => go("login")}>Login</button><button className="primary-button small" onClick={() => go("register")}>Get Started</button></>}<button className="menu-toggle" onClick={() => setMenuOpen(!menuOpen)} aria-label="Toggle navigation" aria-expanded={menuOpen}>
     {menuOpen ? "×" : "☰"}
   </button></div></nav>;
 }
@@ -43,8 +92,9 @@ export function DashboardLayout({ user, theme, setTheme, onNavigate, onLogout, a
   const [unreadCount, setUnreadCount] = useState(0);
   const role = roleOverride || user?.role;
   const links = role === "recruiter" ? recruiterLinks : role === "admin" ? adminLinks : candidateLinks;
-  const profilePage = role === "candidate" ? "profile" : role === "recruiter" ? "company" : "admin-users";
-  const activeLabel = links.find(([key]) => key === activePage)?.[1] || (activePage === "settings" ? "Settings" : activePage?.replaceAll("-", " ") || "Dashboard");
+  const profilePage = role === "candidate" ? "profile" : "personal-details";
+  const canonicalActivePage = role === "recruiter" && activePage?.startsWith("recruiter-assessment-result-") ? "assessment-results" : activePage;
+  const activeLabel = canonicalActivePage === "assessment-results" && role === "recruiter" ? "Assessment Results" : links.find(([key]) => key === canonicalActivePage)?.[1] || (canonicalActivePage === "settings" ? "Settings" : canonicalActivePage?.replaceAll("-", " ") || "Dashboard");
 
   useEffect(() => {
     let alive = true;
@@ -74,7 +124,7 @@ export function DashboardLayout({ user, theme, setTheme, onNavigate, onLogout, a
     <aside className="sidebar" aria-label={`${role || "user"} navigation`}>
       <button title={collapsed ? "SkillSphere" : undefined} className="brand side-brand" onClick={() => navigateFromSidebar("dashboard")}><span className="brand-mark">S</span><span className="brand-name">SkillSphere</span></button>
       <button className="sidebar-toggle" onClick={toggleSidebar} aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}>{collapsed ? "→" : "←"}</button>
-      <div className="side-label">{role} workspace</div>
+      <div className={`side-label ${role === "recruiter" && canonicalActivePage === "assessment-results" ? "workspace-active" : ""}`}>{role} workspace</div>
       {links.map(([key, label, icon, comingSoon]) => comingSoon
         ? <div key={key} className="side-link side-link-disabled" aria-disabled="true" title="Planned for a later phase"><span className="side-icon">{icon}</span><span>{label}</span><small>Later</small></div>
         : <button key={key} title={collapsed ? label : undefined} className={`side-link ${activePage === key ? "active" : ""}`} aria-current={activePage === key ? "page" : undefined} onClick={() => navigateFromSidebar(key)}><span className="side-icon">{icon}</span><span>{label}</span></button>)}
@@ -96,8 +146,9 @@ export function DashboardLayout({ user, theme, setTheme, onNavigate, onLogout, a
             </button>
             {profileOpen && <div className="profile-menu-panel" role="menu">
               <div className="profile-menu-summary"><strong>{user?.full_name}</strong><small>{user?.email}</small><small>{role}</small></div>
-              <button role="menuitem" onClick={() => { setProfileOpen(false); onNavigate(profilePage); }}>Profile</button>
-              <button role="menuitem" onClick={() => { setProfileOpen(false); onNavigate("settings"); }}>Settings</button>
+              {role !== "recruiter" && <button role="menuitem" onClick={() => { setProfileOpen(false); onNavigate(profilePage); }}>My Profile</button>}
+              {role === "recruiter" && <button role="menuitem" onClick={() => { setProfileOpen(false); onNavigate("company"); }}>Edit Company Profile</button>}
+              <button role="menuitem" onClick={() => { setProfileOpen(false); onNavigate(role === "recruiter" ? "personal-details" : "settings"); }}>Account Settings</button>
               <button role="menuitem" onClick={() => { setProfileOpen(false); onLogout(); }}>Logout</button>
             </div>}
           </div>

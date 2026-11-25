@@ -65,6 +65,25 @@ class PasswordChangeRequest(PasswordFields):
     current_password: str = Field(min_length=1, max_length=128)
 
 
+class AccountUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    full_name: str = Field(min_length=2, max_length=120)
+    email: EmailStr
+    phone: str | None = Field(default=None, max_length=40)
+
+    @field_validator("full_name", "phone", mode="before")
+    @classmethod
+    def trim_account_text(cls, value):
+        return value.strip() if isinstance(value, str) else value
+
+    @field_validator("phone")
+    @classmethod
+    def validate_account_phone(cls, value):
+        if value and (sum(char.isdigit() for char in value) < 7 or any(not (char.isdigit() or char in "+-() .") for char in value)):
+            raise ValueError("Enter a valid phone number")
+        return value
+
+
 class ForgotPasswordRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     email: EmailStr

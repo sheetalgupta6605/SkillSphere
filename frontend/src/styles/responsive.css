@@ -1,0 +1,672 @@
+/* ============================================================
+   SKILLSPHERE UNIVERSAL RESPONSIVE LAYOUT & FLUID DESIGN SYSTEM
+   Automatic scaling on resize, minimize, maximize, and all viewports
+   ============================================================ */
+
+/* 1. Global Viewport, Sizing & Overflow Protection */
+html {
+  box-sizing: border-box;
+  overflow-x: hidden;
+  -webkit-text-size-adjust: 100%;
+}
+*, *::before, *::after {
+  box-sizing: inherit;
+}
+body {
+  overflow-x: hidden;
+  width: 100%;
+  max-width: 100vw;
+  min-width: 320px;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Prevent Media & Embedded Elements from exceeding container width */
+img, svg, video, canvas, audio, iframe, embed, object {
+  max-width: 100%;
+  height: auto;
+}
+
+/* Typography Fluid Scaling & Overflow Protection */
+h1, h2, h3, h4, h5, h6, p, span, a, label, strong, small {
+  overflow-wrap: break-word;
+  word-wrap: break-word;
+}
+h1 {
+  font-size: clamp(26px, 4.2vw, 48px);
+  line-height: 1.18;
+}
+h2 {
+  font-size: clamp(20px, 3.2vw, 32px);
+  line-height: 1.25;
+}
+h3 {
+  font-size: clamp(16px, 2.2vw, 22px);
+  line-height: 1.35;
+}
+
+/* 2. Fluid Container Layouts (Desktop / Tablet / Mobile) */
+.simple-page,
+.auth-page,
+.jobs-page,
+.dashboard-page,
+.role-dashboard,
+.candidate-form-page,
+.recruiter-form-page,
+.admin-management-page,
+.not-found-page {
+  width: 100%;
+  max-width: 1360px;
+  margin-inline: auto;
+  padding-inline: clamp(16px, 4vw, 42px);
+  padding-block: clamp(28px, 5vw, 68px);
+  box-sizing: border-box;
+}
+
+.dashboard-shell {
+  width: 100%;
+  max-width: 100vw;
+  overflow-x: hidden;
+}
+
+.dashboard-main {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: hidden;
+}
+
+/* 3. Universal Card-Based Blocks with Proper Spacing, Alignment & Strict Containment */
+.feature-card,
+.job-card,
+.stat-card,
+.dashboard-card,
+.upload-card,
+.dashboard-panel,
+.management-card,
+.admin-detail-card,
+.application-tracker-card,
+.match-job-card,
+.settings-card,
+.analysis-score-card,
+.analysis-history-card,
+.company-info-card,
+.company-profile-form,
+.editor-block,
+.repeat-card,
+.resume-list,
+.ocr-form-card,
+.ats-decision,
+.interview-saved,
+.resume-search-form,
+.resume-candidate-card,
+.resource-card,
+.question-card,
+.resume-preview,
+.auth-panel,
+.empty-state,
+.info-banner {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  border-radius: 16px;
+  padding: clamp(16px, 2.5vw, 26px);
+  box-shadow: var(--shadow);
+  background: var(--card);
+  border: 1px solid var(--border);
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+/* Strict text wrapping & boundary enforcement inside all cards */
+.feature-card *,
+.job-card *,
+.stat-card *,
+.dashboard-card *,
+.dashboard-panel *,
+.management-card *,
+.admin-detail-card *,
+.application-tracker-card *,
+.match-job-card *,
+.settings-card *,
+.analysis-score-card *,
+.analysis-history-card *,
+.company-info-card *,
+.editor-block *,
+.repeat-card *,
+.resume-candidate-card *,
+.resource-card *,
+.question-card *,
+.resume-preview *,
+.ats-decision *,
+.inbox-item *,
+.chat-bubble * {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+/* Proper alignment & height normalization for grid cards */
+.job-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  height: 100%;
+  min-height: 100%;
+}
+.job-card h3 {
+  font-size: clamp(17px, 2vw, 20px);
+  margin-block: var(--space-4) var(--space-2);
+}
+.job-card-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: auto;
+  padding-top: 14px;
+}
+.job-card-bottom {
+  margin-top: 14px;
+}
+
+.stat-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+  height: 100%;
+}
+.stat-card strong {
+  font: 700 clamp(22px, 2.6vw, 30px) 'Plus Jakarta Sans';
+}
+
+.dashboard-card {
+  min-height: auto;
+}
+
+.application-tracker-card {
+  margin: 16px 0;
+}
+.application-tracker-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  min-width: 0;
+}
+.application-tracker-heading > div {
+  min-width: 0;
+  flex: 1;
+}
+
+.management-card {
+  margin-bottom: 14px;
+}
+.management-card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  min-width: 0;
+}
+.management-card-top > div {
+  min-width: 0;
+  flex: 1;
+}
+
+.repeat-card {
+  margin-top: clamp(12px, 1.8vw, 18px);
+  background: color-mix(in srgb, var(--card) 60%, transparent);
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--text) 3%, transparent);
+}
+
+.resume-candidate-card {
+  margin-bottom: 14px;
+}
+.resume-candidate-main {
+  flex: 1;
+  min-width: min(100%, 260px);
+}
+
+/* URLs, email addresses and links wrapping safety */
+a,
+.link-text,
+.admin-social-link,
+[href] {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  max-width: 100%;
+}
+
+.detail-body,
+.job-description,
+.admin-job-description,
+.review-text,
+.extracted-text pre,
+.ocr-pages pre {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  white-space: pre-wrap;
+  max-width: 100%;
+}
+
+/* 4. Fluid Auto-Fit Grids – Smooth layout at any window width */
+.feature-grid,
+.job-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr));
+  gap: clamp(16px, 2.5vw, 24px);
+  width: 100%;
+}
+
+.stats-grid,
+.role-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  gap: clamp(12px, 1.8vw, 20px);
+  width: 100%;
+}
+
+.mini-job-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr));
+  gap: 12px;
+  width: 100%;
+}
+
+.pipeline-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr));
+  gap: 12px;
+  width: 100%;
+}
+
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  gap: clamp(14px, 2vw, 20px);
+  width: 100%;
+}
+
+.ocr-fields-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 14px;
+  width: 100%;
+}
+
+.match-summary-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 110px), 1fr));
+  gap: 10px;
+  width: 100%;
+}
+
+.analysis-result-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: 16px;
+  width: 100%;
+}
+
+/* 5. Responsive Two-Column Sections */
+.dashboard-two-column {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(290px, 0.85fr);
+  gap: clamp(16px, 2vw, 24px);
+  width: 100%;
+}
+
+.job-detail-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(280px, 0.8fr);
+  gap: clamp(18px, 2.5vw, 30px);
+  width: 100%;
+}
+
+.hero {
+  min-height: auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
+  gap: clamp(24px, 5vw, 64px);
+  align-items: center;
+  padding: clamp(48px, 8vw, 100px) clamp(16px, 5vw, 72px);
+  width: 100%;
+}
+
+/* 6. Form Controls, Labels & Search Bars */
+.profile-form,
+.application-form,
+.interview-form,
+.recruiter-job-form,
+.detail-form,
+.settings-password-form,
+.settings-preferences {
+  width: 100%;
+  max-width: 100%;
+}
+
+input, select, textarea {
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  gap: clamp(10px, 1.5vw, 14px);
+  align-items: end;
+  width: 100%;
+}
+
+.management-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: flex-end;
+  width: 100%;
+}
+.management-toolbar > * {
+  min-width: 0;
+}
+
+.job-search,
+.shared-search {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+}
+
+/* 7. Action Button Bars, Chips & Tags */
+.row-actions,
+.top-actions,
+.hero-actions,
+.detail-actions,
+.dialog-actions,
+.job-card-bottom,
+.card-heading,
+.dashboard-top,
+.page-heading,
+.activity-row,
+.ats-decision-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  min-width: 0;
+}
+
+.tag-row,
+.chip-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* 8. Table & Scrollable Views */
+.table-scroll {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  margin: 18px 0;
+}
+.shared-table {
+  width: 100%;
+  min-width: 580px;
+  border-collapse: collapse;
+}
+
+/* 9. Messenger & Inbox */
+.messenger {
+  display: grid;
+  grid-template-columns: minmax(240px, 320px) minmax(0, 1fr);
+  min-height: 560px;
+  max-height: 85vh;
+  width: 100%;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  overflow: hidden;
+}
+
+/* 10. Comprehensive Breakpoint Overrides */
+
+/* --- Tablet / Smaller Laptops (max-width: 1024px) --- */
+@media (max-width: 1024px) {
+  .dashboard-two-column {
+    grid-template-columns: 1fr;
+  }
+  .job-detail-grid {
+    grid-template-columns: 1fr;
+  }
+  .hero {
+    grid-template-columns: 1fr;
+    text-align: center;
+    padding-block: clamp(36px, 6vw, 72px);
+  }
+  .hero-copy {
+    margin: 0 auto;
+    max-width: 680px;
+  }
+  .hero-actions,
+  .trust-row {
+    justify-content: center;
+  }
+  .hero-visual {
+    max-width: 480px;
+    margin: 0 auto;
+  }
+  .cta-section {
+    flex-direction: column;
+    text-align: center;
+    gap: 20px;
+  }
+}
+
+/* --- Medium Tablet / Mobile (max-width: 860px) --- */
+@media (max-width: 860px) {
+  .navbar {
+    padding-inline: clamp(16px, 3.5vw, 24px);
+  }
+  .nav-links {
+    display: none;
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    padding: 16px 20px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+    box-shadow: 0 16px 32px rgba(0, 0, 0, 0.15);
+  }
+  .nav-links.open {
+    display: grid;
+    gap: 8px;
+  }
+  .nav-links.open button {
+    width: 100%;
+    text-align: left;
+    padding: 12px 14px;
+    border-radius: 8px;
+  }
+  .menu-toggle {
+    display: inline-grid;
+    place-items: center;
+  }
+  
+  /* Mobile Sidebar Overlay Drawer */
+  .sidebar {
+    position: fixed;
+    inset: 0 auto 0 0;
+    z-index: 100;
+    width: min(280px, 80vw);
+    transform: translateX(-102%);
+    transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+    box-shadow: 10px 0 40px rgba(0, 0, 0, 0.25);
+    background: var(--surface);
+    padding: 24px 16px;
+    height: 100vh;
+    overflow-y: auto;
+  }
+  .mobile-sidebar-open .sidebar {
+    transform: translateX(0);
+  }
+  .mobile-sidebar-backdrop {
+    display: none;
+    position: fixed;
+    inset: 0;
+    z-index: 99;
+    background: rgba(0, 0, 0, 0.55);
+    backdrop-filter: blur(2px);
+  }
+  .mobile-sidebar-open .mobile-sidebar-backdrop {
+    display: block;
+  }
+  .mobile-sidebar-toggle {
+    display: inline-grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--card);
+    color: var(--accent);
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .sidebar-collapsed .sidebar {
+    width: min(280px, 80vw);
+    padding: 24px 16px;
+  }
+  .sidebar-collapsed .brand-name,
+  .sidebar-collapsed .side-label,
+  .sidebar-collapsed .side-link > span:not(.side-icon) {
+    display: inline;
+  }
+  .sidebar-collapsed .side-link {
+    justify-content: flex-start;
+  }
+  .sidebar-toggle {
+    display: none;
+  }
+
+  .messenger {
+    grid-template-columns: 1fr;
+    max-height: none;
+  }
+  .thread-list {
+    max-height: 240px;
+    overflow-y: auto;
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .chat-messages {
+    min-height: 280px;
+    max-height: 440px;
+  }
+
+  .management-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .management-toolbar > * {
+    width: 100% !important;
+  }
+}
+
+/* --- Mobile / Small Screens (max-width: 640px) --- */
+@media (max-width: 640px) {
+  .page-heading {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 16px;
+  }
+  .role-dashboard-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 16px;
+  }
+  .management-card-top,
+  .application-tracker-heading,
+  .match-job-header,
+  .ocr-result-heading {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+  }
+  .analysis-score-card {
+    grid-template-columns: 1fr;
+    text-align: center;
+  }
+  .analysis-score-value {
+    margin: 0 auto;
+  }
+  .job-detail-hero {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 16px;
+  }
+  .inbox-heading {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 14px;
+  }
+  .inbox-item {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+  }
+  .company-logo-editor {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .resume-row,
+  .application-row {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+  }
+  .resume-row .row-actions,
+  .application-row .row-actions {
+    margin-left: 0;
+    width: 100%;
+  }
+  .data-row {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+  }
+  .data-row .status-badge {
+    margin-left: 0;
+  }
+}
+
+/* --- Small Phones / Ultra-Compact (max-width: 420px) --- */
+@media (max-width: 420px) {
+  .row-actions button,
+  .detail-actions button,
+  .dialog-actions button {
+    width: 100%;
+  }
+  .stats-grid,
+  .role-stats,
+  .pipeline-strip {
+    grid-template-columns: 1fr;
+  }
+  .stat-card strong {
+    font-size: 24px;
+  }
+  .hero-visual {
+    transform: scale(0.85);
+  }
+  .auth-panel {
+    padding: 20px 16px;
+  }
+}
