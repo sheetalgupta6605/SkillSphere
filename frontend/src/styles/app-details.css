@@ -338,3 +338,168 @@
 .chat-messages::-webkit-scrollbar-thumb:hover {
   background: var(--accent);
 }
+
+/* ============================================================
+   CLEAN RESUME-STYLE EDUCATION SECTION
+   ============================================================ */
+.education-resume-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 10px 0;
+  width: 100%;
+}
+
+.education-resume-record {
+  margin: 0;
+  padding: 10px 16px;
+  line-height: 1.6;
+  font-size: 14px;
+  color: var(--text);
+  background: color-mix(in srgb, var(--surface) 50%, var(--card));
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  border-radius: 10px;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.education-resume-institution {
+  font-weight: 700 !important;
+  color: var(--heading);
+}
+
+.education-resume-sep {
+  color: var(--muted);
+  font-weight: 600;
+  margin: 0 4px;
+}
+
+.education-resume-details {
+  color: var(--text);
+}
+
+.education-resume-preview-box {
+  margin-bottom: 20px;
+  padding: 16px;
+  background: color-mix(in srgb, var(--card) 90%, transparent);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+}
+
+.education-preview-label {
+  display: block;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-weight: 700;
+  color: var(--muted);
+  margin-bottom: 8px;
+}
+
+.repeat-card-resume-summary {
+  margin-bottom: 14px;
+}
+
+/* ============================================================
+   SIDE-BY-SIDE SKILLS & EDUCATION SECTION (REFERENCE STYLE)
+   ============================================================ */
+.candidate-info-eyebrow {
+  color: var(--accent, #9b5a38) !important;
+  font-size: 11px;
+  font-weight: 700 !important;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  margin-bottom: 4px;
+  display: block;
+}
+
+.profile-experience-heading {
+  font-size: 20px;
+  font-weight: 700 !important;
+  color: var(--heading);
+  margin: 4px 0 16px 0;
+}
+
+.profile-side-by-side-grid {
+  display: grid;
+  grid-template-columns: 1fr 1.3fr;
+  gap: clamp(24px, 4vw, 48px);
+  align-items: start;
+  width: 100%;
+  margin-top: 14px;
+}
+
+@media (max-width: 768px) {
+  .profile-side-by-side-grid {
+    grid-template-columns: 1fr;
+    gap: 20px;
+  }
+}
+
+.profile-side-col {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.compact-side-heading {
+  font-size: 14px;
+  font-weight: 700 !important;
+  color: var(--heading);
+  margin: 0 0 10px 0;
+}
+
+.skills-inline-text {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.65;
+  color: var(--text);
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.education-bullet-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.education-bullet-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: var(--text);
+  margin: 0;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.bullet-dot {
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.6;
+  flex-shrink: 0;
+  user-select: none;
+}
+
+.bullet-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.profile-overview-card {
+  margin-bottom: 24px;
+  padding: clamp(18px, 2.5vw, 26px);
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  box-shadow: var(--shadow);
+}
+
+

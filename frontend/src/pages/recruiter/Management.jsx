@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { API_URL, api } from "../../lib/api";
 import { EmptyState } from "../../components/Layout";
+import { formatEducationItem, formatEducationBulletLine } from "../../lib/education";
 
 const STATUS_LABELS = { draft: "Draft", published: "Published", paused: "Paused", closed: "Closed", submitted: "Submitted", applied: "Submitted", under_review: "Under review", shortlisted: "Shortlisted for assessment", round_1_cleared: "Assessment cleared", round_1_not_cleared: "Assessment not cleared", interview: "Interview scheduled", interview_scheduled: "Interview scheduled", accepted: "Accepted", selected: "Selected", rejected: "Declined", withdrawn: "Withdrawn" };
 const jobFilters = [["all", "All jobs"], ["draft", "Draft"], ["published", "Published / active"], ["paused", "Paused"], ["closed", "Closed"]];
@@ -123,49 +124,64 @@ async function openResume(applicationId, preview) {
   }
 }
 
-const profileText = value => typeof value === "string" ? value.trim() : "";
-const profileList = value => Array.isArray(value) ? value : value ? [value] : [];
-const skillLabel = value => typeof value === "string" ? value.trim() : profileText(value?.name || value?.skill || value?.technology || value?.title);
-const uniqueProfileEntries = entries => { const seen = new Set(); return entries.filter(value => { const key = String(value || "").normalize("NFKC").replace(/\s+/g, " ").trim().toLocaleLowerCase(); if (!key || seen.has(key)) return false; seen.add(key); return true; }); };
-function educationDetails(value) {
-  if (typeof value === "string") return value.trim();
-  if (!value || typeof value !== "object") return "";
-  const credential = [value.degree || value.qualification || value.level, value.field_of_study || value.field || value.major].filter(Boolean).join(" · ");
-  const institution = value.institution || value.college || value.school || value.university;
-  const years = [value.start_year || value.start_date, value.end_year || value.end_date || (value.currently_studying ? "Present" : "")].filter(Boolean).join(" – ");
-  return [institution, credential, years].map(profileText).filter(Boolean).join(" | ");
-}
-function experienceDetails(value) {
-  if (typeof value === "string") return value.trim();
-  if (!value || typeof value !== "object") return "";
-  const role = value.job_title || value.title || value.role || value.position;
-  const company = value.company || value.company_name || value.employer;
-  const dates = [value.start_date || value.start_year, value.end_date || value.end_year || (value.currently_working ? "Present" : "")].filter(Boolean).join(" – ");
-  return [role, company, dates, value.description].map(profileText).filter(Boolean).join(" · ");
-}
-const certificationDetails = value => typeof value === "string" ? value.trim() : [value?.name || value?.title || value?.certificate, value?.issuer || value?.provider || value?.institution, value?.issue_date || value?.year].filter(Boolean).join(" · ");
-const projectDetails = value => typeof value === "string" ? value.trim() : [value?.name || value?.title || value?.project_name, value?.role, Array.isArray(value?.technologies || value?.tech_stack) ? (value.technologies || value.tech_stack).join(", ") : value?.technologies || value?.tech_stack, value?.description, Array.isArray(value?.responsibilities) ? value.responsibilities.join("; ") : value?.responsibilities].filter(Boolean).join(" · ");
+function CandidateProfileCard({ item, candidate = {}, isNew, busy, onUpdateStatus }) {
+  return (
+    <section className="dashboard-panel candidate-profile-card">
+      <div className="candidate-profile-header-row">
+        <div>
+          <span className="eyebrow">Candidate Profile</span>
+          <h2>{candidate.full_name || "Candidate"}</h2>
+          <p className="candidate-applied-subtitle">
+            Applied for <strong>{item.job_title}</strong> · <span className="muted">Applied {date(item.created_at)}</span>
+          </p>
+        </div>
+        <div className="candidate-profile-badges">
+          <span className={`status-badge status-${item.status}`}>{statusLabel(item.status)}</span>
+          {item.assessment && (
+            <span className="status-badge status-info">
+              Assessment: {item.assessment.title} ({item.assessment.attempt_status.replaceAll("_", " ")})
+            </span>
+          )}
+        </div>
+      </div>
 
-function CandidateInformationCard({ candidate = {} }) {
-  const technicalSource = candidate.technical_skills?.length ? candidate.technical_skills : candidate.skills;
-  const technicalSkills = uniqueProfileEntries(profileList(technicalSource).map(skillLabel).filter(Boolean));
-  const technicalKeys = new Set(technicalSkills.map(value => value.normalize("NFKC").replace(/\s+/g, " ").trim().toLocaleLowerCase()));
-  const softSkills = uniqueProfileEntries(profileList(candidate.soft_skills).map(skillLabel).filter(Boolean)).filter(value => !technicalKeys.has(value.normalize("NFKC").replace(/\s+/g, " ").trim().toLocaleLowerCase()));
-  const certifications = uniqueProfileEntries(profileList(candidate.certifications).map(certificationDetails).filter(Boolean));
-  const certificationKeys = new Set(certifications.map(value => value.normalize("NFKC").replace(/\s+/g, " ").trim().toLocaleLowerCase()));
-  const education = uniqueProfileEntries(profileList(candidate.education).map(educationDetails).filter(Boolean)).filter(value => !certificationKeys.has(value.normalize("NFKC").replace(/\s+/g, " ").trim().toLocaleLowerCase()) && !/^certifications?\b/i.test(value));
-  const sections = [
-    ["Technical skills", technicalSkills, skillLabel],
-    ["Soft skills", softSkills, skillLabel],
-    ["Education", education, educationDetails],
-    ["Certifications", certifications, certificationDetails],
-    ["Experience", candidate.experience, experienceDetails],
-    ["Internships", candidate.internships, experienceDetails],
-    ["Projects", candidate.projects, projectDetails],
-  ];
-  return <section className="dashboard-panel applicant-info-card"><span className="eyebrow">Candidate profile</span><h2>Candidate details</h2>
-    <div className="applicant-info-grid candidate-profile-sections">{sections.map(([title, values, format]) => { const entries = uniqueProfileEntries(profileList(values).map(format).filter(Boolean)); return <section key={title}><h3>{title}</h3>{entries.length ? <ul>{entries.map((entry, index) => <li key={`${title}-${index}`}>{entry}</li>)}</ul> : <p>Not provided</p>}</section>; })}</div>
-  </section>;
+      {/* Contact Details */}
+      <div className="candidate-contact-chips">
+        <div className="contact-chip">
+          <span className="contact-chip-label">Email:</span>
+          <strong>{candidate.email || "Email unavailable"}</strong>
+        </div>
+        {candidate.phone && (
+          <div className="contact-chip">
+            <span className="contact-chip-label">Phone:</span>
+            <strong>{candidate.phone}</strong>
+          </div>
+        )}
+      </div>
+
+      {/* Review Actions for new applications */}
+      {isNew && (
+        <div className="application-decision-actions">
+          <span className="muted">Review this application:</span>
+          <div className="row-actions">
+            <button className="primary-button" disabled={busy} onClick={() => onUpdateStatus("accepted")}>
+              {busy ? "Saving…" : "Accept"}
+            </button>
+            <button className="secondary-button decline-button" disabled={busy} onClick={() => onUpdateStatus("rejected")}>
+              Decline
+            </button>
+          </div>
+        </div>
+      )}
+      {item.status === "rejected" && (
+        <p className="declined-note">Declined. The candidate profile, resume, application, and history remain stored.</p>
+      )}
+      {item.status === "withdrawn" && (
+        <p className="muted">Withdrawn by the candidate.</p>
+      )}
+
+    </section>
+  );
 }
 
 function ResumeInformationCard({ item, resumeBusy, onResumeAction }) {
@@ -174,17 +190,30 @@ function ResumeInformationCard({ item, resumeBusy, onResumeAction }) {
 }
 
 export function ApplicantDetails({ applicationId, onNavigate }) {
-  const [item, setItem] = useState(null); const [error, setError] = useState(""); const [message, setMessage] = useState(""); const [busy, setBusy] = useState(false); const [resumeBusy, setResumeBusy] = useState(false); const [showInterviewForm, setShowInterviewForm] = useState(false); const [showAssignSelect, setShowAssignSelect] = useState(false); const [selectedTemplate, setSelectedTemplate] = useState(""); const [interview, setInterview] = useState({ scheduled_at: "", interview_type: "online", meeting_link: "", location: "", instructions: "" });
-  async function load() { try { const value = await api(`/api/recruiter/applicants/${applicationId}`); setItem(value); if (value.interview) { const scheduled = new Date(value.interview.scheduled_at); const localTime = new Date(scheduled.getTime() - scheduled.getTimezoneOffset() * 60000).toISOString().slice(0, 16); setInterview({ scheduled_at: localTime, interview_type: value.interview.interview_type || "online", meeting_link: value.interview.meeting_link || "", location: value.interview.location || "", instructions: value.interview.instructions || "" }); } setError(""); } catch (err) { setError(err.message); } }
-  useEffect(() => { load(); }, [applicationId]);
-  async function updateStatus(status) { const action = status === "rejected" ? "Decline" : status === "accepted" ? "Accept" : status === "selected" ? "Select" : "Shortlist"; if (!window.confirm(`${action} ${candidateName}? The candidate will be notified by email.`)) return; setBusy(true); setError(""); try { const result = await api(`/api/recruiter/applicants/${item.id}/status`, { method: "PATCH", body: JSON.stringify({ status }) }); setMessage(`Application ${statusLabel(result.status).toLowerCase()}.`); await load(); } catch (err) { setError(err.message); } finally { setBusy(false); } }
+  const [item, setItem] = useState(null); const [error, setError] = useState(""); const [message, setMessage] = useState(""); const [busy, setBusy] = useState(false); const [resumeBusy, setResumeBusy] = useState(false); const [showInterviewForm, setShowInterviewForm] = useState(false); const [showAssignSelect, setShowAssignSelect] = useState(false); const [selectedTemplate, setSelectedTemplate] = useState("");
+  async function load() { try { const value = await api(`/api/recruiter/applicants/${applicationId}`); setItem(value); setError(""); } catch (err) { setError(err.message); } }
+  useEffect(() => {
+    load();
+    try {
+      const restore = JSON.parse(sessionStorage.getItem("skillsphere_recruiter_action_restore") || "null");
+      if (restore?.applicationId === applicationId) {
+        setShowInterviewForm(Boolean(restore.showInterviewForm));
+        if (restore.message) setMessage(restore.message);
+        sessionStorage.removeItem("skillsphere_recruiter_action_restore");
+      }
+    } catch { /* Ignore stale navigation state. */ }
+  }, [applicationId]);
+  async function updateStatus(status) { const action = status === "rejected" ? "Decline" : status === "accepted" ? "Accept" : status === "selected" ? "Select" : "Shortlist"; if (!window.confirm(`${action} ${candidateName}?`)) return; setBusy(true); setError(""); try { const result = await api(`/api/recruiter/applicants/${item.id}/status`, { method: "PATCH", body: JSON.stringify({ status }) }); setMessage(`Application ${statusLabel(result.status).toLowerCase()}.`); await load(); } catch (err) { setError(err.message); } finally { setBusy(false); } }
   async function createAssessment() {
     onNavigate("create-assessment");
   }
-  async function assignAssessment() { if (!selectedTemplate) { setError("Select a published assessment first."); return; } setBusy(true); setError(""); try { const result = await api(`/api/assessment/templates/${selectedTemplate}/assign`, { method: "POST", body: JSON.stringify({ application_ids: [applicationId] }) }); if (!result.assigned_application_ids?.includes(applicationId)) throw new Error("This candidate could not be assigned. Confirm they are shortlisted and the assessment is published."); setMessage("Assessment assigned. The candidate has been notified."); setShowAssignSelect(false); await load(); } catch (err) { setError(err.message); } finally { setBusy(false); } }
-  async function schedule(event) { event.preventDefault(); if (!window.confirm("Schedule this interview and notify the candidate?")) return; setBusy(true); setError(""); try { const payload = { ...interview, scheduled_at: new Date(interview.scheduled_at).toISOString(), meeting_link: interview.meeting_link || null, location: interview.location || null }; await api(`/api/recruiter/applicants/${applicationId}/interview`, { method: "POST", body: JSON.stringify(payload) }); setMessage("Interview scheduled and candidate notified."); setShowInterviewForm(false); await load(); } catch (err) { setError(err.message); } finally { setBusy(false); } }
+  async function assignAssessment() { if (!selectedTemplate) { setError("Select a published assessment first."); return; } setBusy(true); setError(""); try { const result = await api(`/api/assessment/templates/${selectedTemplate}/assign`, { method: "POST", body: JSON.stringify({ application_ids: [applicationId] }) }); if (!result.assigned_application_ids?.includes(applicationId)) throw new Error("This candidate could not be assigned. Confirm they are shortlisted and the assessment is published."); setMessage("Assessment assigned."); setShowAssignSelect(false); await load(); } catch (err) { setError(err.message); } finally { setBusy(false); } }
+  function openInterviewScheduler() {
+    sessionStorage.setItem("skillsphere_interview_schedule_return", JSON.stringify({ applicationId, returnPage: `recruiter-app-${applicationId}` }));
+    onNavigate("interviews");
+  }
   async function resumeAction(preview) { setResumeBusy(true); setError(""); try { await openResume(applicationId, preview); } catch (err) { setError(err.message); } finally { setResumeBusy(false); } }
-  if (error && !item) return <section className="dashboard-page"><div className="error-box">{error}</div><button className="secondary-button" onClick={() => onNavigate("applicants")}>Back to applicants</button></section>;
+  if (error && !item) return <section className="dashboard-page"><div className="error-box">{error}</div><button className="back-link" onClick={() => onNavigate("applicants")}>← Back to Applications</button></section>;
   if (!item) return <section className="dashboard-page"><p className="loading">Loading application details…</p></section>;
   const candidate = item.candidate || {};
   const candidateName = candidate.full_name || "this applicant";
@@ -196,26 +225,31 @@ export function ApplicantDetails({ applicationId, onNavigate }) {
   const timelineEvents = [{ ...submittedEvent, status: "submitted", actor_name: submittedEvent.actor_name || "Candidate" }, ...history.filter(event => !["submitted", "applied"].includes(statusOf(event)))].sort((a, b) => new Date(a.at || 0) - new Date(b.at || 0));
   const seenTimeline = new Set();
   const timeline = timelineEvents.filter(event => { const key = `${statusOf(event)}|${event.at || ""}`; if (seenTimeline.has(key)) return false; seenTimeline.add(key); return true; });
-  return <section className="dashboard-page recruiter-form-page applicant-detail-page"><header className="applicant-profile-header"><div><span className="eyebrow">Recruiter workspace · Applicant profile</span><h1>{candidate.full_name || "Candidate"}</h1></div><button className="secondary-button" onClick={() => onNavigate("applicants")}>Back to applicants</button></header>{error && <div className="error-box" role="alert">{error}</div>}{message && <div className="success-box" role="status">{message}</div>}
+  return <section className="dashboard-page recruiter-form-page applicant-detail-page">
+    <button className="back-link" onClick={() => onNavigate("applicants")}>← Back to Applications</button>
+    {error && <div className="error-box" role="alert">{error}</div>}
+    {message && <div className="success-box" role="status">{message}</div>}
     <div className="applicant-detail-stack">
-      <section className="dashboard-panel applicant-overview-card"><div className="panel-heading"><div><span className="eyebrow">Candidate overview</span><h2>{item.job_title}</h2></div><span className={`status-badge status-${item.status}`}>{statusLabel(item.status)}</span></div><div className="application-summary-grid"><section><h3>Contact</h3><p>{candidate.email || "Email unavailable"}</p><p>{candidate.phone || "Phone unavailable"}</p></section><section><h3>Assessment</h3><p>{item.assessment ? `${item.assessment.title} · ${item.assessment.attempt_status.replaceAll("_", " ")}` : "Not assigned"}</p></section></div>
-        {isNew && <div className="application-decision-actions"><span className="muted">Review this application</span><button className="primary-button" disabled={busy} onClick={() => updateStatus("accepted")}>{busy ? "Saving…" : "Accept"}</button><button className="secondary-button decline-button" disabled={busy} onClick={() => updateStatus("rejected")}>Decline</button></div>}
-        {item.status === "rejected" && <p className="declined-note">Declined. The candidate profile, resume, application, and history remain stored.</p>}{item.status === "withdrawn" && <p className="muted">Withdrawn by the candidate.</p>}
-      </section>
-      <CandidateInformationCard candidate={candidate}/>
+      <CandidateProfileCard
+        item={item}
+        candidate={candidate}
+        isNew={isNew}
+        busy={busy}
+        onUpdateStatus={updateStatus}
+      />
       <ResumeInformationCard item={item} resumeBusy={resumeBusy} onResumeAction={resumeAction}/>
       <section className="dashboard-panel application-timeline-card"><span className="eyebrow">Hiring process</span><h2>Application timeline</h2>{timeline.length ? <ol className="applicant-timeline">{timeline.map((event, index) => <li key={`${event.at || index}-${statusOf(event)}`}><span className="timeline-dot"/><div><strong>{statusLabel(event.new_status || event.status)}</strong><p>{dateTime(event.at)}{event.actor_name ? ` · ${event.actor_name}` : event.actor_role ? ` · ${event.actor_role}` : ""}</p></div></li>)}</ol> : <p className="muted">No timeline events recorded.</p>}</section>
-      {(isNew || ["accepted", "selected", "shortlisted", "round_1_cleared", "round_1_not_cleared", "interview_scheduled"].includes(item.status)) && <section className="dashboard-panel recruiter-actions-card"><div className="recruiter-actions-heading"><div><span className="eyebrow">Recruiter actions</span><h2>Next step</h2></div>{item.interview && <span className="status-badge">{item.interview.status === "cancelled" ? "Interview cancelled" : "Interview scheduled"}</span>}</div><div className="recruiter-action-buttons">
+      {(isNew || ["accepted", "selected", "shortlisted", "round_1_cleared", "round_1_not_cleared", "interview_scheduled"].includes(item.status)) && <section className="dashboard-panel recruiter-actions-card"><div className="recruiter-actions-heading"><div><span className="eyebrow">Recruiter actions</span></div>{item.interview && <span className="status-badge">{item.interview.status === "cancelled" ? "Interview cancelled" : "Interview scheduled"}</span>}</div><div className="recruiter-action-buttons">
         {item.status === "accepted" && <button className="primary-button" disabled={busy} onClick={() => updateStatus("shortlisted")}>Shortlist for Assessment</button>}
         {item.status === "shortlisted" && !item.assessment && <><button className="primary-button" onClick={createAssessment}>Create Assessment</button><button className="secondary-button" onClick={() => setShowAssignSelect(value => !value)}>Assign Assessment</button></>}
         {assessmentComplete && item.assessment?.id && <button className="secondary-button" onClick={() => onNavigate(`recruiter-assessment-result-${item.assessment.id}`)}>View Results</button>}
         {assessmentComplete && ["cleared", "not_cleared"].includes(item.assessment?.result) && item.status !== "selected" && <button className="primary-button" disabled={busy} onClick={() => updateStatus("selected")}>Continue Hiring · Select Candidate</button>}
         {!isNew && ["accepted", "selected", "shortlisted", "round_1_cleared", "round_1_not_cleared", "interview_scheduled"].includes(item.status) && <button className="secondary-button decline-button" disabled={busy} onClick={() => updateStatus("rejected")}>Decline</button>}
-        {["accepted", "shortlisted", "round_1_cleared", "interview_scheduled"].includes(item.status) && <button className="secondary-button" onClick={() => setShowInterviewForm(value => !value)}>{showInterviewForm ? "Close interview form" : item.interview ? "Update interview" : "Schedule Interview"}</button>}
+        {["accepted", "shortlisted", "round_1_cleared", "interview_scheduled"].includes(item.status) && <button className="secondary-button" onClick={() => setShowInterviewForm(value => !value)}>{showInterviewForm ? "Close Interview Form" : "Schedule Interview"}</button>}
       </div>
       {item.status === "shortlisted" && showAssignSelect && <div className="assign-assessment-row">{item.available_assessments?.length ? <><label>Published assessment<select value={selectedTemplate} onChange={e => setSelectedTemplate(e.target.value)}><option value="">Select assessment</option>{item.available_assessments.map(template => <option key={template.id} value={template.id}>{template.title} · {template.question_count} questions</option>)}</select></label><button className="primary-button" disabled={busy || !selectedTemplate} onClick={assignAssessment}>{busy ? "Assigning…" : "Assign to candidate"}</button></> : <div><strong>No published assessments for this job yet.</strong><p className="muted">Create and publish one before assigning a candidate.</p></div>}</div>}
-      {item.interview && <div className="interview-saved"><p><strong>When:</strong> {dateTime(item.interview.scheduled_at)}</p><p><strong>Type:</strong> {item.interview.interview_type === "in_person" ? "In person" : "Online"}</p>{item.interview.meeting_link && <p><a href={item.interview.meeting_link} target="_blank" rel="noreferrer">Join meeting ↗</a></p>}{item.interview.location && <p><strong>Location:</strong> {item.interview.location}</p>}{item.interview.instructions && <p>{item.interview.instructions}</p>}</div>}
-      {showInterviewForm && <form className="profile-form interview-form" onSubmit={schedule}><div className="form-grid"><label>Date and time<input type="datetime-local" required min={new Date(Date.now() + 60000).toISOString().slice(0, 16)} value={interview.scheduled_at} onChange={e => setInterview(current => ({ ...current, scheduled_at: e.target.value }))}/></label><label>Interview type<select value={interview.interview_type} onChange={e => setInterview(current => ({ ...current, interview_type: e.target.value }))}><option value="online">Online</option><option value="in_person">In person</option></select></label>{interview.interview_type === "online" ? <label>Meeting link<input required type="url" placeholder="https://" value={interview.meeting_link} onChange={e => setInterview(current => ({ ...current, meeting_link: e.target.value }))}/></label> : <label>Interview location<input required value={interview.location} onChange={e => setInterview(current => ({ ...current, location: e.target.value }))}/></label>}</div><label>Instructions<textarea rows="3" maxLength="3000" value={interview.instructions} onChange={e => setInterview(current => ({ ...current, instructions: e.target.value }))}/></label><button className="primary-button" disabled={busy}>{busy ? "Saving…" : item.interview ? "Update interview" : "Schedule interview"}</button></form>}
+      {item.interview && <div className="interview-saved"><p><strong>When:</strong> {dateTime(item.interview.scheduled_at)}</p><p><strong>Type:</strong> {item.interview.interview_type === "in_person" ? "In person" : "Online"}</p>{item.interview.room_path && <button className="secondary-button" onClick={() => onNavigate(item.interview.room_path)}>Join Interview Room</button>}{item.interview.meeting_link && <p><a href={item.interview.meeting_link} target="_blank" rel="noreferrer">Join meeting ↗</a></p>}{item.interview.location && <p><strong>Location:</strong> {item.interview.location}</p>}{item.interview.instructions && <p>{item.interview.instructions}</p>}</div>}
+      {showInterviewForm && <div className="profile-form interview-form"><p className="muted">Continue to Interview Scheduling to choose a time and send the candidate their secure interview invitation.</p><button type="button" className="primary-button" onClick={openInterviewScheduler}>Schedule Interview</button></div>}
       </section>}
     </div>
   </section>;

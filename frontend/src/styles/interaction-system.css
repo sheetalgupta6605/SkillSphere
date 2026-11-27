@@ -81,6 +81,19 @@ button:hover:not(:disabled) {
   border-color: var(--interaction-hover-border) !important;
 }
 
+/* The mobile navigation backdrop is a dismissal target, not a hover action.
+   Keep its dim treatment constant as the pointer crosses the page behind it. */
+.dashboard-shell .mobile-sidebar-backdrop,
+.dashboard-shell .mobile-sidebar-backdrop:hover:not(:disabled),
+.dashboard-shell .mobile-sidebar-backdrop:active:not(:disabled),
+.dashboard-shell .mobile-sidebar-backdrop:focus-visible {
+  color: transparent !important;
+  background: rgba(0, 0, 0, 0.42) !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  text-decoration: none !important;
+}
+
 .primary-button:hover:not(:disabled) { transform: translateY(-1px); }
 .primary-button:active:not(:disabled),
 .secondary-button:active:not(:disabled),

@@ -66,8 +66,8 @@ export function Analysis({ analysisId, onNavigate }) {
     const experience = result.experience_comparison || {};
     const education = result.education_comparison || {};
     return <section className="dashboard-page candidate-form-page analysis-page">
-      <button className="back-link" onClick={() => onNavigate("analysis")}>← Back to analysis history</button>
-      <span className="eyebrow">Saved resume-to-job comparison</span><h1>{result.job_snapshot?.title || "Job analysis"}</h1><p className="muted page-intro">{[result.job_snapshot?.company_name, result.job_snapshot?.location, result.resume_name].filter(Boolean).join(" · ")}</p>
+
+       <h1>{result.job_snapshot?.title || "Job analysis"}</h1><p className="muted page-intro">{[result.job_snapshot?.company_name, result.job_snapshot?.location, result.resume_name].filter(Boolean).join(" · ")}</p>
       <span className={`status-badge ${meetsAtsMinimum(result) ? "status-selected" : "status-rejected"}`}>{meetsAtsMinimum(result) ? "Applicable" : "Not Applicable"}</span><p className="muted">Current score: {result.percentage == null ? "not scored" : `${result.percentage}%`} · Required score: {result.ats_minimum ?? ATS_MINIMUM}%</p>
       <section className="analysis-score-card"><div className="analysis-score-value">{result.percentage == null ? "—" : `${result.percentage}%`}</div><div><h2>{result.percentage == null ? "Not enough job requirements to score" : "Requirement overlap"}</h2><p className="muted">{result.explanation}</p><p className="analysis-disclaimer">{result.disclaimer}</p></div></section>
       {result.percentage != null && <div className="progress-track analysis-overall-bar" role="progressbar" aria-label="Overall requirement overlap" aria-valuenow={result.percentage} aria-valuemin="0" aria-valuemax="100"><span style={{ width: `${result.percentage}%` }}/></div>}

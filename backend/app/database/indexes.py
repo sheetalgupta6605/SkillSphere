@@ -16,6 +16,7 @@ REQUIRED_COLLECTIONS = (
     "applications",
     "resume_analyses",
     "notifications",
+    "email_deliveries",
     "saved_jobs",
     "job_views",
     "saved_candidates",
@@ -27,6 +28,7 @@ REQUIRED_COLLECTIONS = (
     "assessment_attempts",
     "proctoring_sessions",
     "candidate_ai_chats",
+    "interviews",
 )
 
 
@@ -93,6 +95,8 @@ async def create_indexes() -> None:
     # Private notifications and saved/recent jobs.
     await db.notifications.create_index([("user_id", 1), ("created_at", -1)])
     await db.notifications.create_index([("user_id", 1), ("is_read", 1), ("created_at", -1)])
+    await db.email_deliveries.create_index("event_key", unique=True)
+    await db.email_deliveries.create_index([("status", 1), ("updated_at", -1)])
     await db.user_preferences.create_index("user_id", unique=True)
     await db.saved_jobs.create_index(
         [("candidate_id", 1), ("job_id", 1)], unique=True
@@ -132,6 +136,10 @@ async def create_indexes() -> None:
     await db.proctoring_sessions.create_index([("recruiter_id", 1), ("updated_at", -1)])
     await db.candidate_ai_chats.create_index([("candidate_id", 1), ("updated_at", -1)])
     await db.candidate_ai_chats.create_index([("candidate_id", 1), ("conversation_id", 1)], unique=True)
+    await db.interviews.create_index("room_code", unique=True)
+    await db.interviews.create_index([("recruiter_id", 1), ("scheduled_at", -1)])
+    await db.interviews.create_index([("candidate_id", 1), ("scheduled_at", -1)])
+    await db.interviews.create_index([("application_id", 1), ("created_at", -1)])
 
     # Seed central question bank with default technical MCQs if not already populated
     try:

@@ -11,6 +11,7 @@ from pymongo.errors import DuplicateKeyError, PyMongoError
 from app.database import get_database
 from app.dependencies import current_user
 from app.config import settings
+from app.services.application_email import send_welcome_email
 from app.schemas.auth import (
     AccountUpdate,
     CandidateRegisterRequest,
@@ -169,6 +170,11 @@ async def _create_user(payload, role: str, db, company_data: dict | None = None)
         except PyMongoError:
             raise HTTPException(status_code=503, detail="Registration could not be completed; contact support to verify account setup") from exc
         raise
+    try:
+        await send_welcome_email(db, user)
+    except Exception:
+        # Account creation must not fail because a mail provider is unavailable.
+        pass
     return user_response(user)
 
 
@@ -335,7 +341,7 @@ async def change_password(payload: PasswordChangeRequest, user: dict = Depends(c
 async def forgot_password(_: ForgotPasswordRequest):
     raise HTTPException(
         status_code=503,
-        detail="Password reset email delivery is not configured. Ask an administrator to configure email before requesting a reset.",
+        detail="Password reset via email is disabled.",
     )
 
 
@@ -343,5 +349,5 @@ async def forgot_password(_: ForgotPasswordRequest):
 async def reset_password(_: ResetPasswordRequest):
     raise HTTPException(
         status_code=503,
-        detail="Password reset email delivery is not configured. Ask an administrator to configure email before resetting a password.",
+        detail="Password reset via email is disabled.",
     )

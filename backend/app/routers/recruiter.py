@@ -9,9 +9,9 @@ from pydantic import BaseModel, Field, HttpUrl, model_validator
 from app.database import get_database
 from app.dependencies import require_role
 from app.routers.resumes import reprocess_stored_resume
-from app.services.resume import education_has_project_leak
+from app.services.resume import decontaminate_education, education_has_any_leak, education_has_project_leak
 from app.services.notifications import create_notification
-from app.services.application_email import send_application_status_email
+from app.services.application_email import retry_failed_email
 from app.schemas.jobs import JobCreate
 from app.routers.jobs import is_active_job, salary_floor
 from app.schemas.recruiter import RecruiterProfileUpdate
@@ -279,7 +279,7 @@ async def serialize_applicant(application: dict, db, job_docs: list[dict] | None
     resume_id = result.get("resume_id", "")
     resume = await db.resumes.find_one({"_id": ObjectId(resume_id), "candidate_id": candidate_id}) if ObjectId.is_valid(resume_id) else None
     extracted = (resume or {}).get("extracted_data") or {}
-    has_stale_mapping = education_has_project_leak((profile or {}).get("education"), (profile or {}).get("projects")) or education_has_project_leak(extracted.get("education"), extracted.get("projects"))
+    has_stale_mapping = education_has_any_leak((profile or {}).get("education"), (profile or {}).get("projects")) or education_has_any_leak(extracted.get("education"), extracted.get("projects"))
     if has_stale_mapping and resume and await reprocess_stored_resume(db, resume, candidate_id):
         profile = await find_candidate_profile(db, candidate_id)
         resume = await db.resumes.find_one({"_id": resume["_id"], "candidate_id": candidate_id})
@@ -319,6 +319,17 @@ async def serialize_applicant(application: dict, db, job_docs: list[dict] | None
             result["candidate"][key] = extracted[key]
         elif not result["candidate"].get(key):
             result["candidate"][key] = []
+
+    # Ensure education contains ONLY academic qualifications.
+    # Route any certifications or soft skills to their respective sections.
+    clean_edu, leaked_certs, leaked_soft = decontaminate_education(result["candidate"].get("education", []))
+    result["candidate"]["education"] = clean_edu
+    if leaked_certs:
+        existing_certs = result["candidate"].get("certifications", [])
+        result["candidate"]["certifications"] = list(dict.fromkeys(existing_certs + leaked_certs))
+    if leaked_soft:
+        existing_soft = result["candidate"].get("soft_skills", [])
+        result["candidate"]["soft_skills"] = list(dict.fromkeys(existing_soft + leaked_soft))
     result["resume"]["extracted_data"] = extracted
     analysis = None
     analysis_id = result.get("resume_analysis_id")
@@ -446,29 +457,43 @@ async def update_application_status(application_id: str, payload: ApplicationSta
 
         job = await db.jobs.find_one({"_id": ObjectId(application["job_id"])}) if ObjectId.is_valid(application.get("job_id", "")) else None
         job_title = job.get('title', 'a role') if job else 'a role'
-        await create_notification(db, application["candidate_id"], "Application status updated", f"Your application for {job_title} is now {new_status.replace('_', ' ')}.", "application_update", application_id, "/applications")
-        candidate_user = await db.users.find_one({"_id": ObjectId(application["candidate_id"])}) if ObjectId.is_valid(str(application.get("candidate_id", ""))) else None
-        delivery = await send_application_status_email((candidate_user or {}).get("email"), (candidate_user or {}).get("full_name", "Candidate"), job_title, new_status, attempts=1)
-        await db.applications.update_one({"_id": application["_id"]}, {"$set": {"email_delivery": delivery}})
+        notice = await create_notification(
+            db, application["candidate_id"], "Application status updated",
+            f"Your application for {job_title} is now {new_status.replace('_', ' ')}.",
+            "application_update", application_id, "/applications",
+            email_context={
+                "event_key": f"application-status:{application_id}:{new_status}:{now.isoformat()}",
+                "application_id": application_id, "job_title": job_title, "status": new_status,
+                "details": [
+                    {"label": "Role", "value": job_title},
+                    {"label": "Status", "value": new_status.replace("_", " ").title()},
+                    {"label": "Updated", "value": now},
+                ],
+                "action_path": "/applications", "action_label": "View my applications",
+            },
+        )
+        email_delivery = (notice or {}).get("email_delivery")
     else:
-        delivery = application.get("email_delivery")
+        email_delivery = application.get("email_delivery")
 
-    return {"message": "Application status updated", "status": new_status, "email_delivery": delivery}
+    return {"message": "Application status updated", "status": new_status, "email_delivery": email_delivery}
 
 
 @router.post("/applicants/{application_id}/email/retry")
 async def retry_application_email(application_id: str, user=Depends(require_role("recruiter")), db=Depends(get_database)):
     application = await owned_application(application_id, user, db)
-    previous = application.get("email_delivery") or {}
-    if not previous or previous.get("status") != "failed":
-        raise HTTPException(status_code=409, detail="There is no failed status email to retry.")
-    if previous.get("application_status") != application.get("status"):
-        raise HTTPException(status_code=409, detail="The application status has changed since that email failed.")
-    candidate = await db.users.find_one({"_id": ObjectId(application["candidate_id"])}) if ObjectId.is_valid(str(application.get("candidate_id", ""))) else None
-    job = await db.jobs.find_one({"_id": ObjectId(application["job_id"])}) if ObjectId.is_valid(str(application.get("job_id", ""))) else None
-    delivery = await send_application_status_email((candidate or {}).get("email"), (candidate or {}).get("full_name", "Candidate"), (job or {}).get("title", "this role"), application["status"], attempts=int(previous.get("attempts", 0)) + 1)
-    await db.applications.update_one({"_id": application["_id"]}, {"$set": {"email_delivery": delivery, "updated_at": datetime.now(timezone.utc)}})
-    return {"email_delivery": delivery}
+    event_key = application.get("email_event_key")
+    if not event_key:
+        raise HTTPException(status_code=404, detail="No email delivery is available to retry for this application.")
+    delivery = await retry_failed_email(db, event_key)
+    if delivery.get("status") == "missing":
+        raise HTTPException(status_code=404, detail=delivery.get("error", "Email delivery record not found"))
+    await db.applications.update_one(
+        {"_id": application["_id"]},
+        {"$set": {"email_delivery": {key: delivery.get(key) for key in ("event_key", "status", "attempts", "sent_at", "error")}}},
+    )
+    message = "Email sent successfully." if delivery.get("status") == "sent" else "Email retry did not send. Check SMTP settings and retry again."
+    return {"message": message, "email_delivery": delivery}
 
 
 @router.post("/applicants/{application_id}/interview", status_code=201)
@@ -496,12 +521,24 @@ async def schedule_interview(application_id: str, payload: InterviewSchedule, us
         updates["status"] = "interview_scheduled"
         update["$push"] = {"status_history": {"previous_status": old_status, "new_status": "interview_scheduled", "status": "interview_scheduled", "at": now, "actor_id": str(user["_id"]), "actor_role": "recruiter", "actor_name": user.get("full_name")}}
     await db.applications.update_one({"_id": application["_id"]}, update)
-    await create_notification(db, application["candidate_id"], "Interview scheduled", "An interview has been scheduled for your application.", "interview_scheduled", application_id, "/applications")
-    candidate = await db.users.find_one({"_id": ObjectId(application["candidate_id"])}) if ObjectId.is_valid(str(application.get("candidate_id", ""))) else None
-    job = await db.jobs.find_one({"_id": ObjectId(application["job_id"])}) if ObjectId.is_valid(str(application.get("job_id", ""))) else None
-    delivery = await send_application_status_email((candidate or {}).get("email"), (candidate or {}).get("full_name", "Candidate"), (job or {}).get("title", "this role"), "interview_scheduled", attempts=1)
-    await db.applications.update_one({"_id": application["_id"]}, {"$set": {"email_delivery": delivery}})
-    return {"interview": interview, "status": "interview_scheduled", "email_delivery": delivery}
+    notice = await create_notification(
+        db, application["candidate_id"], "Interview scheduled", "An interview has been scheduled for your application.",
+        "interview_scheduled", application_id, "/applications",
+        email_context={
+            "event_key": f"interview-scheduled:{application_id}:{now.isoformat()}",
+            "application_id": application_id, "job_title": application.get("job_snapshot", {}).get("title") or "your application",
+            "scheduled_at": payload.scheduled_at, "interview_type": payload.interview_type,
+            "meeting_link": payload.meeting_link, "location": payload.location,
+            "details": [
+                {"label": "Role", "value": application.get("job_snapshot", {}).get("title") or "Your application"},
+                {"label": "Interview type", "value": payload.interview_type.replace("_", " ").title()},
+                {"label": "Scheduled for", "value": payload.scheduled_at},
+                *([{"label": "Meeting link", "value": payload.meeting_link}] if payload.meeting_link else []),
+                *([{"label": "Location", "value": payload.location}] if payload.location else []),
+            ], "action_path": "/applications", "action_label": "View interview details",
+        },
+    )
+    return {"interview": interview, "status": "interview_scheduled", "email_delivery": (notice or {}).get("email_delivery")}
 
 
 @router.get("/applicants/{application_id}/interview")

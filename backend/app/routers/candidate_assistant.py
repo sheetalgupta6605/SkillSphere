@@ -72,12 +72,53 @@ async def _candidate_context(db, candidate_id: str) -> dict:
     return {"applications": application_rows, "assessments": assessment_rows, "profile": professional_profile}
 
 
+@router.get("/conversations")
+async def list_conversations(user=Depends(require_role("candidate")), db=Depends(get_database)):
+    candidate_id = str(user["_id"])
+    cursor = db.candidate_ai_chats.find(
+        {"candidate_id": candidate_id},
+        {"_id": 0, "conversation_id": 1, "messages": 1, "updated_at": 1, "created_at": 1}
+    ).sort("updated_at", -1)
+    docs = await cursor.to_list(length=100)
+    results = []
+    for doc in docs:
+        messages = doc.get("messages", [])
+        if not messages:
+            continue
+        first_user = next((m.get("content", "") for m in messages if m.get("role") == "user"), "")
+        title = first_user[:60] if first_user else "Conversation"
+        results.append({
+            "conversation_id": doc["conversation_id"],
+            "title": title,
+            "updated_at": doc.get("updated_at") or doc.get("created_at"),
+            "message_count": len(messages),
+            "last_message": messages[-1].get("content", "")[:80] if messages else "",
+        })
+    return results
+
+
+@router.delete("/conversations/{conversation_id}")
+async def delete_conversation(conversation_id: str, user=Depends(require_role("candidate")), db=Depends(get_database)):
+    if not conversation_id or len(conversation_id) > 80:
+        raise HTTPException(status_code=422, detail="Invalid conversation ID")
+    result = await db.candidate_ai_chats.delete_one({"candidate_id": str(user["_id"]), "conversation_id": conversation_id})
+    return {"message": "Conversation deleted", "conversation_id": conversation_id, "deleted": bool(result.deleted_count)}
+
+
 @router.get("/history")
 async def chat_history(conversation_id: str, user=Depends(require_role("candidate")), db=Depends(get_database)):
     if not conversation_id or len(conversation_id) > 80:
         raise HTTPException(status_code=422, detail="Invalid conversation ID")
     conversation = await db.candidate_ai_chats.find_one({"candidate_id": str(user["_id"]), "conversation_id": conversation_id})
     return {"conversation_id": conversation_id, "messages": (conversation or {}).get("messages", [])}
+
+
+@router.delete("/history")
+async def delete_chat_history(conversation_id: str, user=Depends(require_role("candidate")), db=Depends(get_database)):
+    if not conversation_id or len(conversation_id) > 80:
+        raise HTTPException(status_code=422, detail="Invalid conversation ID")
+    result = await db.candidate_ai_chats.delete_one({"candidate_id": str(user["_id"]), "conversation_id": conversation_id})
+    return {"message": "Chat history deleted", "conversation_id": conversation_id, "deleted": bool(result.deleted_count)}
 
 
 @router.post("/chat")

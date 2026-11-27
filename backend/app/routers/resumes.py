@@ -14,6 +14,8 @@ from app.database import get_database
 from app.database.profiles import find_candidate_profile, update_candidate_profile
 from app.dependencies import require_role
 from app.services.resume import (
+    decontaminate_education,
+    education_has_any_leak,
     education_has_project_leak,
     extract_pages_from_file,
     parse_resume_text,
@@ -155,13 +157,21 @@ async def process_resume(resume_id: str, file_path: Path, content_type: str, can
         for key in ("technical_skills", "soft_skills", "education", "certifications", "experience", "internships", "projects"):
             values = extracted.get(key) or []
             existing = profile.get(key) or []
-            if key == "education" and education_has_project_leak(existing, extracted.get("projects")):
+            if key == "education":
+                clean_existing, leaked_c, leaked_s = decontaminate_education(existing)
+                clean_values, _, _ = decontaminate_education(values)
+                merged = _merge_profile_entries(clean_existing, clean_values)
+                if leaked_c:
+                    profile_update["certifications"] = _merge_profile_entries(profile_update.get("certifications", profile.get("certifications", [])), leaked_c)
+                if leaked_s:
+                    profile_update["soft_skills"] = _merge_profile_entries(profile_update.get("soft_skills", profile.get("soft_skills", [])), leaked_s)
+
                 # Old parser versions occasionally kept reading after EDUCATION
                 # and copied the following PROJECTS section into the profile.
                 # Drop only those contaminated records, then add this fresh,
                 # section-bounded extraction. Preserve unrelated/manual entries.
-                clean_existing = remove_project_leaks_from_education(existing, extracted.get("projects"))
-                merged = _merge_profile_entries(clean_existing, values)
+                pass
+                pass
             elif values and _matches_previous_extraction(existing, prior_extracted.get(key)):
                 # Correct stale parser output in place only when the profile
                 # section exactly matches this resume's previous extraction.

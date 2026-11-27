@@ -7,3 +7,5 @@ export { MyQuestionBank } from "./MyQuestionBank";
 export { Questions } from "./Questions";
 export { CreateAssessment } from "./CreateAssessment";
 export { AssessmentResults } from "./AssessmentResults";
+export { RecruiterInterviews } from "./Interviews";
+export { InterviewRecords } from "./InterviewRecords";

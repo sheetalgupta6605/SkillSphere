@@ -15,6 +15,7 @@ from app.routers import (
     candidates,
     companies,
     health,
+    interviews,
     jobs,
     matching,
     messages,
@@ -85,3 +86,5 @@ app.include_router(candidate_assistant.router)
 app.include_router(notifications.router)
 app.include_router(messages.router)
 app.include_router(realtime.router)
+app.include_router(interviews.router)
+app.include_router(interviews.ws_router)

@@ -140,8 +140,8 @@ class CandidateProfileUpdate(BaseModel):
     linkedin: HttpUrl | None = None
     github: HttpUrl | None = None
     portfolio: HttpUrl | None = None
-    recruiter_discoverable: bool = False
-    resume_discoverable: bool = False
+    recruiter_discoverable: bool = True
+    resume_discoverable: bool = True
 
     @field_validator("linkedin", "github", "portfolio", "profile_photo", mode="before")
     @classmethod

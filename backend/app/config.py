@@ -28,6 +28,11 @@ class Settings:
 
     gemini_api_key: str | None = os.getenv("GEMINI_API_KEY")
     gemini_model: str = os.getenv( "GEMINI_MODEL", "gemini-3.5-flash-lite" )
+    judge0_url: str = os.getenv("JUDGE0_URL", "https://ce.judge0.com").rstrip("/")
+    judge0_api_key: str | None = os.getenv("JUDGE0_API_KEY")
+    recording_directory: str = os.getenv(
+        "RECORDING_DIRECTORY", str(BACKEND_DIRECTORY / "uploads" / "recordings")
+    )
 
     frontend_url_raw: str = os.getenv("FRONTEND_URL", "http://localhost:5173")
     frontend_url: str = frontend_url_raw.split(",")[0].strip()
@@ -37,10 +42,4 @@ class Settings:
     upload_directory: str = os.getenv(
         "UPLOAD_DIRECTORY", str(BACKEND_DIRECTORY / "uploads" / "resumes")
     )
-    proctoring_storage_directory: str = os.getenv(
-        "PROCTORING_STORAGE_DIR", str(BACKEND_DIRECTORY / "private_storage" / "proctoring")
-    )
-    proctoring_max_recording_mb: int = int(os.getenv("PROCTORING_MAX_RECORDING_MB", "150"))
-
-
 settings = Settings()

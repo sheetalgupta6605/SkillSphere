@@ -151,9 +151,9 @@ button:not(:disabled) { -webkit-tap-highlight-color:transparent; }
 button:not(:disabled):active { transform:translateY(1px) scale(.98); }
 button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible { outline:3px solid color-mix(in srgb,var(--accent) 35%,transparent); outline-offset:3px; }
 .menu-toggle { display:none; width:38px; height:38px; border:1px solid var(--border); border-radius:11px; color:var(--accent); font-size:20px; }
-.navbar { position:fixed; inset:0 0 auto; z-index:1000; box-sizing:border-box; }
+.navbar { position:fixed; inset:0 0 auto; z-index:1000; box-sizing:border-box; width:100%; }
 .navbar + .route-view { padding-top:76px; }
-.nav-links button.active { color:var(--accent)!important; font-weight:700; }
+.nav-links button.active, .nav-links a.active { color:var(--accent)!important; font-weight:700; box-shadow:inset 0 -2px 0 var(--accent); }
 .home-explore-section,#home,#how-it-works,#about { scroll-margin-top:88px; }
 .home-explore-section { padding-top:24px; }
 .home-jobs-list { padding-top:clamp(28px,5vw,60px); }

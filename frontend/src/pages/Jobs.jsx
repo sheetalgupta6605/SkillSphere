@@ -42,18 +42,25 @@ export function Jobs({ user, onNavigate, onRequireLogin, embedded = false }) {
   const pushPage = useRef(false);
   const [result, setResult] = useState({ items: [], pages: 0, page: 1, total: 0 });
   const [filters, setFilters] = useState(() => {
+    if (embedded) return DEFAULT_FILTERS;
     const current = new URLSearchParams(window.location.search);
     const previous = new URLSearchParams(sessionStorage.getItem(LAST_SEARCH_KEY) || "");
     return filtersFromUrl(current.size ? current : previous, readFilters());
   });
-  const [page, setPage] = useState(() => Math.max(1, Number(searchParams.get("page") || new URLSearchParams(sessionStorage.getItem(LAST_SEARCH_KEY) || "").get("page")) || 1));
+  const [page, setPage] = useState(() => {
+    if (embedded) return 1;
+    return Math.max(1, Number(searchParams.get("page") || new URLSearchParams(sessionStorage.getItem(LAST_SEARCH_KEY) || "").get("page")) || 1);
+  });
   const [loading, setLoading] = useState(true);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [savedIds, setSavedIds] = useState(() => new Set());
 
-  useEffect(() => { sessionStorage.setItem(FILTER_KEY, JSON.stringify(filters)); }, [filters]);
+  useEffect(() => {
+    if (!embedded) sessionStorage.setItem(FILTER_KEY, JSON.stringify(filters));
+  }, [filters, embedded]);
+
   useEffect(() => {
     if (user?.role === "candidate") api("/api/jobs/saved/me").then(items => setSavedIds(new Set(items.filter(item => item.is_available !== false).map(item => item.id)))).catch(() => {});
     else setSavedIds(new Set());
@@ -64,7 +71,9 @@ export function Jobs({ user, onNavigate, onRequireLogin, embedded = false }) {
     try {
       const params = new URLSearchParams({ page: String(pageNumber), limit: "12", sort: filters.sort });
       for (const [key, param] of Object.entries(FILTER_PARAMS)) if (filters[key]) params.set(param, filters[key]);
-      setSearchParams(params, { replace: replaceHistory });
+      if (!embedded) {
+        setSearchParams(params, { replace: replaceHistory });
+      }
       const response = await api(`/api/jobs?${params}`);
       setResult(response); setPage(response.page); setError("");
     } catch (err) { setError(err.message); }
@@ -75,18 +84,19 @@ export function Jobs({ user, onNavigate, onRequireLogin, embedded = false }) {
     return () => window.clearTimeout(timer);
   }, [filters, page]);
   useEffect(() => {
+    if (embedded) return;
     if (firstLocation.current) { firstLocation.current = false; return; }
     if (navigationType !== "POP") return;
     const params = new URLSearchParams(location.search);
     setFilters(filtersFromUrl(params)); setPage(Math.max(1, Number(params.get("page")) || 1));
-  }, [location.key, navigationType]);
+  }, [location.key, navigationType, embedded]);
 
   function update(key, value) { setFilters(current => ({ ...current, [key]: value })); setPage(1); }
   function clearFilters() { setFilters(DEFAULT_FILTERS); setPage(1); }
   async function toggleSave(jobId) {
     if (!user) {
       if (onRequireLogin) return onRequireLogin("save-job", embedded ? "explore-jobs" : "");
-      return onNavigate("login");
+      return onNavigate("/login");
     }
     if (user.role !== "candidate") { setError("Only candidates can save jobs."); return; }
     const isSaved = savedIds.has(jobId);
@@ -98,7 +108,7 @@ export function Jobs({ user, onNavigate, onRequireLogin, embedded = false }) {
   }
   function openJob(jobId) {
     sessionStorage.setItem(LAST_SEARCH_KEY, window.location.search);
-    onNavigate(`job-${jobId}`);
+    onNavigate(`/jobs/${jobId}`);
   }
 
   return <section className={`jobs-page ${embedded ? "home-jobs-list" : ""}`}>
@@ -240,10 +250,12 @@ export function JobDetail({ jobId, user, onNavigate, onNavigateSection, onRequir
   }
 
   if (loading) return <section className="simple-page job-detail"><LoadingIndicator label="Loading job details…"/></section>;
-  if (!job) return <section className="simple-page job-detail"><StatusMessage>{error || "This job is unavailable or no longer accepting applications."}</StatusMessage><button className="secondary-button" onClick={() => onNavigateSection ? onNavigateSection("explore-jobs") : onNavigate("jobs")}>← Back to Explore Jobs</button></section>;
+  if (!job) return <section className="simple-page job-detail"><StatusMessage>{error || "This job is unavailable or no longer accepting applications."}</StatusMessage><button className="secondary-button" onClick={() => onNavigate("/explore-jobs")}>← Back to Explore Jobs</button></section>;
 
   return <section className="simple-page job-detail">
-    <button className="back-link" onClick={() => onNavigateSection ? onNavigateSection("explore-jobs") : onNavigate("jobs")}>← Back to Explore Jobs</button>
+    <button className="back-link" onClick={() => onNavigate(user?.role === "candidate" ? "jobs" : "/explore-jobs")}>
+      ← Back to {user?.role === "candidate" ? "Jobs" : "Explore Jobs"}
+    </button>
     <div className="job-detail-hero"><div><span className="eyebrow">{[job.company_name, job.company_location, job.location].filter(Boolean).join(" · ")}</span><h1>{job.title}</h1><p className="muted">{[job.job_type, workModeLabel(job), job.experience_range, job.salary_range].filter(Boolean).join(" · ")}</p></div>{jobLogo(job, "company-dot job-detail-logo")}</div>
 
     {user?.role === "candidate" && (

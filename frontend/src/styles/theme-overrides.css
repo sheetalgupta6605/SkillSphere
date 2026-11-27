@@ -90,7 +90,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .sidebar-collapsed .side-link { justify-content:center; padding-inline:10px; }
 .sidebar-collapsed .sidebar-toggle { align-self:center; margin-top:-18px; }
 .mobile-sidebar-backdrop { display:none; }
-@media (max-width:760px) {
+@media (max-width:860px) {
   .form-grid { grid-template-columns:1fr; gap:var(--space-4); }
   .editor-block,.resume-list { padding:var(--space-4); }
   .section-heading { align-items:stretch; flex-direction:column; }
@@ -100,10 +100,19 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   .mobile-sidebar-toggle { display:block; color:var(--accent); font-size:20px; margin-right:10px; }
   .dashboard-top { justify-content:flex-start; gap:10px; }
   .dashboard-top .top-actions { margin-left:auto; }
-  .sidebar { position:fixed; inset:0 auto 0 0; z-index:20; width:270px; transform:translateX(-102%); transition:transform .28s ease; box-shadow:20px 0 50px rgba(20,12,8,.22); }
+  .sidebar { position:fixed; inset:0 auto 0 0; z-index:20; width:min(260px,84vw); transform:translateX(-102%); transition:transform .24s ease; box-shadow:18px 0 42px rgba(15,23,42,.18); border-right:1px solid var(--border); }
+  .dashboard-shell > .sidebar { width:min(260px,84vw); padding:22px 16px; }
   .mobile-sidebar-open .sidebar { transform:translateX(0); }
-  .mobile-sidebar-open .mobile-sidebar-backdrop { display:block; position:fixed; inset:0; z-index:19; background:rgba(20,12,8,.5); }
-  .sidebar-collapsed .sidebar { width:270px; }
+  .dashboard-shell.mobile-sidebar-open > .sidebar { width:min(260px,84vw); padding:22px 16px; }
+  .mobile-sidebar-open .mobile-sidebar-backdrop { display:block; position:fixed; inset:0; z-index:19; background:rgba(0,0,0,.42); backdrop-filter:none; }
+  .sidebar-collapsed .sidebar { width:min(260px,84vw); }
+  .dashboard-shell.sidebar-collapsed > .sidebar { width:min(260px,84vw); padding:22px 16px; }
+  .dashboard-shell.mobile-sidebar-open .brand-name,
+  .dashboard-shell.mobile-sidebar-open .side-label,
+  .dashboard-shell.mobile-sidebar-open .side-link > span:not(.side-icon),
+  .dashboard-shell.mobile-sidebar-open .side-link-disabled small { display:inline; }
+  .dashboard-shell.mobile-sidebar-open .side-label { display:block; }
+  .dashboard-shell.mobile-sidebar-open .side-link { justify-content:flex-start; padding-inline:14px; }
   .sidebar-collapsed .brand-name,.sidebar-collapsed .side-label,.sidebar-collapsed .side-link > span:not(.side-icon) { display:inline; }
   .sidebar-collapsed .side-link { justify-content:flex-start; padding-inline:14px; }
   .sidebar-toggle { display:none; }
@@ -177,6 +186,10 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   overscroll-behavior: contain;
   z-index: 40;
 }
+.dashboard-shell.sidebar-collapsed > .sidebar {
+  width: 82px;
+  padding-inline: 10px;
+}
 .dashboard-shell > .dashboard-main {
   width: calc(100% - 245px);
   height: 100vh;
@@ -214,7 +227,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     margin-left: 82px;
   }
 }
-@media (max-width: 760px) {
+@media (max-width: 860px) {
   .dashboard-shell > .dashboard-main,
   .dashboard-shell.sidebar-collapsed > .dashboard-main {
     width: 100%;
@@ -223,6 +236,18 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   .dashboard-shell > .sidebar {
     z-index: 100;
   }
+  .dashboard-shell.sidebar-collapsed > .sidebar {
+    width: 270px;
+    padding-inline: 16px;
+  }
+}
+
+/* Keep role navigation usable without a second scrollbar in short desktop windows. */
+@media (max-height: 850px) and (min-width: 761px) {
+  .dashboard-shell > .sidebar { padding-block: 14px; gap: 3px; }
+  .dashboard-shell .side-brand { margin-bottom: 18px; }
+  .dashboard-shell .side-label { margin-bottom: 6px; }
+  .dashboard-shell .side-link { padding-block: 8px; }
 }
 
 /* Final semantic and AI-visual overrides for the teal, copper and sage palette. */

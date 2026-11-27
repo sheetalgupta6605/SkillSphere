@@ -20,17 +20,74 @@ function formatListItem(item) {
   return String(item);
 }
 
+function separateEducationLeaks(eduInput) {
+  const cleanEdu = [];
+  const leakedCerts = [];
+  const leakedSoft = [];
+  const list = Array.isArray(eduInput) ? eduInput.map(formatListItem).filter(Boolean) : (typeof eduInput === "string" ? [eduInput] : []);
+
+  for (const raw of list) {
+    const text = String(raw || "").trim();
+    if (!text) continue;
+    const hasHeader = /\b(?:certifications?|licenses?|licences?|soft\s+skills?|projects?)\b/i.test(text);
+    if (!hasHeader) {
+      const parts = text.split(/,\s*(?=[A-Z0-9][^,|]{2,80}\s*\|)/);
+      for (const p of parts) { if (p.trim()) cleanEdu.push(p.trim()); }
+      continue;
+    }
+    const markerPattern = /(?:^|[,;|•▪◦‣\n])\s*(CERTIFICATIONS?|LICENSES?|SOFT\s+SKILLS?|PROJECTS?)\s*([,:|–—-]\s*|$)/i;
+    const parts = text.split(markerPattern);
+    const eduPart = (parts[0] || "").trim().replace(/^[,;|–—-\s]+|[,;|–—-\s]+$/g, "");
+    if (eduPart) {
+      const eduItems = eduPart.split(/,\s*(?=[A-Z0-9][^,|]{2,80}\s*\|)/);
+      for (const e of eduItems) { if (e.trim()) cleanEdu.push(e.trim()); }
+    }
+    let i = 1;
+    while (i < parts.length) {
+      const header = (parts[i] || "").toUpperCase();
+      const content = (parts[i + 2] || "").trim().replace(/^[,;|–—-\s]+|[,;|–—-\s]+$/g, "");
+      if (header.includes("CERTIF") || header.includes("LICEN")) {
+        const certItems = content.split(/,\s*(?=[A-Z0-9][^,–—|-]{2,80}\s*[–—|])|\n+/);
+        for (const c of certItems) {
+          const cClean = c.trim().replace(/^[,;|–—-\s]+|[,;|–—-\s]+$/g, "");
+          if (cClean) {
+            if (cClean.includes(" | ") && !cClean.split(" | ")[0].includes("–")) {
+              for (const sub of cClean.split(" | ")) { if (sub.trim()) leakedCerts.push(sub.trim()); }
+            } else {
+              leakedCerts.push(cClean);
+            }
+          }
+        }
+      } else if (header.includes("SOFT")) {
+        const softParts = content.split(/[,;|•▪◦‣\n]+/);
+        for (const s of softParts) {
+          const sClean = s.trim();
+          if (sClean && sClean.length > 1) leakedSoft.push(sClean);
+        }
+      }
+      i += 3;
+    }
+  }
+  return { cleanEdu, leakedCerts, leakedSoft };
+}
+
 function toForm(data = {}) {
   const listText = value => Array.isArray(value) ? value.map(formatListItem).filter(Boolean).join("\n") : (typeof value === "string" ? value : "");
-  const safeEducation = Array.isArray(data.education)
-    ? data.education.map(formatListItem).filter(Boolean).join("\n")
-    : (typeof data.education === "string" ? data.education : "");
+  const { cleanEdu, leakedCerts, leakedSoft } = separateEducationLeaks(data.education);
+  const safeEducation = cleanEdu.join("\n");
   const safeExperience = Array.isArray(data.experience)
     ? data.experience.map(formatListItem).filter(Boolean).join("\n")
     : (typeof data.experience === "string" ? data.experience : "");
   const safeSkills = Array.isArray(data.skills)
     ? data.skills.map(s => typeof s === "object" && s !== null ? (s.name || s.skill || s.title || "") : String(s || "")).filter(Boolean).join(", ")
     : (typeof data.skills === "string" ? data.skills : "");
+
+  const certsList = (Array.isArray(data.certifications) ? data.certifications.map(formatListItem) : (data.certifications ? [data.certifications] : []))
+    .concat(leakedCerts)
+    .filter(Boolean);
+  const softList = (Array.isArray(data.soft_skills) ? data.soft_skills.map(formatListItem) : (data.soft_skills ? [data.soft_skills] : []))
+    .concat(leakedSoft)
+    .filter(Boolean);
 
   return {
     name: data.name || "",
@@ -40,8 +97,8 @@ function toForm(data = {}) {
     experience: safeExperience,
     skills: safeSkills,
     technical_skills: listText(data.technical_skills),
-    soft_skills: listText(data.soft_skills),
-    certifications: listText(data.certifications),
+    soft_skills: Array.from(new Set(softList)).join("\n"),
+    certifications: Array.from(new Set(certsList)).join("\n"),
     internships: listText(data.internships),
     projects: listText(data.projects),
     pages: data.pages || [],

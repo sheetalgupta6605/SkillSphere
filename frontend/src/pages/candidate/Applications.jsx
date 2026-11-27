@@ -202,8 +202,8 @@ export function ApplyJobPage({ jobId, onNavigate }) {
 
   return (
     <section className="dashboard-page candidate-form-page">
-      <button className="back-link" onClick={() => onNavigate(`job-${jobId}`)}>← Back to job</button>
-      <span className="eyebrow">Application form</span>
+      {/* <button className="back-link" onClick={() => onNavigate(`job-${jobId}`)}>← Back to job</button>
+      <span className="eyebrow">Application form</span> */}
       <h1>{review ? "Review your " : "Apply to "}<em>{job.title}</em></h1>
       <p className="muted page-intro">{job.company_name || "Company"} · {[job.location, job.job_type].filter(Boolean).join(" · ")}</p>
 
@@ -265,7 +265,7 @@ export function ApplyJobPage({ jobId, onNavigate }) {
               ))}
             </select>
           </label>
-
+{/* 
           <div style={{ display: "flex", gap: "0.5rem", alignItems: "center", marginBottom: "0.5rem" }}>
             <button
               type="button"
@@ -275,7 +275,7 @@ export function ApplyJobPage({ jobId, onNavigate }) {
             >
               {showUploader ? "✕ Cancel upload" : "+ Upload a new PDF resume"}
             </button>
-          </div>
+          </div> */}
 
           {showUploader && (
             <div style={{ padding: "1rem", border: "1px dashed var(--border)", borderRadius: "8px", background: "var(--surface-subtle, rgba(0,0,0,0.02))", marginBottom: "1rem" }}>
@@ -310,7 +310,7 @@ export function ApplyJobPage({ jobId, onNavigate }) {
             <p className="muted">Resume processing is in progress. Analyze it after processing completes.</p>
           )}
 
-          <div className="row-actions">
+          {/* <div className="row-actions">
             <button
               className="secondary-button"
               type="button"
@@ -319,7 +319,7 @@ export function ApplyJobPage({ jobId, onNavigate }) {
             >
               {busy ? "Analyzing…" : match ? "Analyze Resume again" : "Analyze Resume"}
             </button>
-          </div>
+          </div> */}
 
           {!match && (
             <p className="muted">
@@ -450,9 +450,9 @@ export function ApplicationDetailPage({ applicationId, onNavigate }) {
 
   return (
     <section className="dashboard-page candidate-form-page">
-      <button className="back-link" onClick={() => onNavigate("applications")}>
+      {/* <button className="back-link" onClick={() => onNavigate("applications")}>
         ← Back to My Applications
-      </button>
+      </button> */}
 
       {/* Header Overview Card */}
       <div className="app-detail-hero-card">

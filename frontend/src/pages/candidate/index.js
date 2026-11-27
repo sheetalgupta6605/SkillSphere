@@ -16,3 +16,4 @@ export { Messages } from "./Messages";
 export { AssessmentDashboard } from "./AssessmentDashboard";
 export { AssessmentTest } from "./AssessmentTest";
 export { CandidateAssessmentResults } from "./AssessmentResults";
+export { CandidateInterviews } from "./Interviews";

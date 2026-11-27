@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../../lib/api";
 import { ConfirmDialog, LoadingIndicator, StatusMessage } from "../../components/ui";
+import { formatEducationItem, formatEducationBulletLine } from "../../lib/education";
 
 function normalizeSkill(s) {
   if (s == null) return "";
@@ -22,6 +23,83 @@ const blankExperience = { job_title: "", company: "", employment_type: "Full-tim
 const blankProject = { name: "", role: "", description: "", technologies: [], responsibilities: [], project_link: "", github_link: "" };
 const profileListText = values => (Array.isArray(values) ? values : []).map(value => typeof value === "string" ? value : value?.name || value?.title || value?.certificate || value?.skill || JSON.stringify(value)).join("\n");
 
+function parseCandidateEducation(rawList) {
+  const cleanEdu = [];
+  const leakedCerts = [];
+  const leakedSoft = [];
+
+  const items = Array.isArray(rawList) ? rawList : rawList ? [rawList] : [];
+  for (const item of items) {
+    if (typeof item === "object" && item !== null && !String(item.degree || "").includes("CERTIF") && !String(item.degree || "").includes("SOFT SKILL")) {
+      cleanEdu.push(item);
+      continue;
+    }
+    const text = typeof item === "string" ? item : (item.degree || item.institution || "");
+    if (!text) continue;
+
+    const markerPattern = /(?:^|[,;|•▪◦‣\n])\s*(CERTIFICATIONS?|LICENSES?|SOFT\s+SKILLS?|PROJECTS?)\s*([,:|–—-]\s*|$)/i;
+    const parts = text.split(markerPattern);
+    const eduPart = (parts[0] || "").trim().replace(/^[,;|–—-\s]+|[,;|–—-\s]+$/g, "");
+    if (eduPart) {
+      const qualifications = eduPart.split(/,\s*(?=[A-Z0-9][^,|]{2,80}\s*\|)/);
+      for (const q of qualifications) {
+        if (!q.trim()) continue;
+        const pipeParts = q.split(/\s*\|\s*/);
+        if (pipeParts.length >= 2) {
+          const institution = pipeParts[0].trim();
+          const degree = pipeParts[1].trim();
+          const yearsStr = pipeParts[2] || "";
+          const score = pipeParts[3] || "";
+          const yearMatch = yearsStr.match(/(\d{4})\s*[–—\-]\s*(\d{4}|Present)/i);
+          cleanEdu.push({
+            ...blankEducation,
+            institution,
+            degree,
+            start_year: yearMatch ? parseInt(yearMatch[1], 10) : null,
+            end_year: yearMatch && yearMatch[2].toLowerCase() !== "present" ? parseInt(yearMatch[2], 10) : null,
+            currently_studying: Boolean(yearsStr.toLowerCase().includes("present") || yearsStr.toLowerCase().includes("current")),
+            score: score.trim(),
+          });
+        } else {
+          cleanEdu.push({ ...blankEducation, degree: q.trim(), institution: "Not provided" });
+        }
+      }
+    }
+
+    let i = 1;
+    while (i < parts.length) {
+      const header = (parts[i] || "").toUpperCase();
+      const content = (parts[i + 2] || "").trim().replace(/^[,;|–—-\s]+|[,;|–—-\s]+$/g, "");
+      if (header.includes("CERTIF") || header.includes("LICEN")) {
+        const certItems = content.split(/,\s*(?=[A-Z0-9][^,–—|-]{2,80}\s*[–—|])|\n+/);
+        for (const c of certItems) {
+          const cClean = c.trim().replace(/^[,;|–—-\s]+|[,;|–—-\s]+$/g, "");
+          if (cClean) {
+            if (cClean.includes(" | ") && !cClean.split(" | ")[0].includes("–")) {
+              for (const sub of cClean.split(" | ")) {
+                if (sub.trim()) leakedCerts.push(sub.trim());
+              }
+            } else {
+              leakedCerts.push(cClean);
+            }
+          }
+        }
+      } else if (header.includes("SOFT")) {
+        const softParts = content.split(/[,;|•▪◦‣\n]+/);
+        for (const s of softParts) {
+          const sClean = s.trim();
+          if (sClean && sClean.length > 1) {
+            leakedSoft.push(sClean);
+          }
+        }
+      }
+      i += 3;
+    }
+  }
+
+  return { cleanEdu, leakedCerts, leakedSoft };
+}
+
 export function Profile() {
   const [profile, setProfile] = useState(null);
   const [skillsInput, setSkillsInput] = useState("");
@@ -34,6 +112,11 @@ export function Profile() {
     api("/api/candidates/me")
       .then((data) => {
         if (!data) return;
+        const { cleanEdu, leakedCerts, leakedSoft } = parseCandidateEducation(data.education);
+        const allCerts = Array.isArray(data.certifications) ? [...data.certifications] : [];
+        for (const c of leakedCerts) { if (!allCerts.includes(c)) allCerts.push(c); }
+        const allSoft = Array.isArray(data.soft_skills) ? [...data.soft_skills] : [];
+        for (const s of leakedSoft) { if (!allSoft.includes(s)) allSoft.push(s); }
         setProfile({
           ...data,
           recruiter_discoverable: Boolean(data.recruiter_discoverable),
@@ -42,10 +125,10 @@ export function Profile() {
             ? data.skills.map(normalizeSkill).filter(Boolean)
             : [],
           technical_skills: Array.isArray(data.technical_skills) ? data.technical_skills : [],
-          soft_skills: Array.isArray(data.soft_skills) ? data.soft_skills : [],
-          certifications: Array.isArray(data.certifications) ? data.certifications : [],
+          soft_skills: allSoft,
+          certifications: allCerts,
           internships: Array.isArray(data.internships) ? data.internships : [],
-          education: Array.isArray(data.education) ? data.education.map(value => typeof value === "string" ? { ...blankEducation, degree: value, institution: "Not provided" } : value) : [],
+          education: cleanEdu,
           experience: Array.isArray(data.experience) ? data.experience.map(value => typeof value === "string" ? { ...blankExperience, job_title: value, company: "Not provided" } : value) : [],
           projects: Array.isArray(data.projects)
             ? data.projects.map((p) => ({
@@ -185,6 +268,8 @@ export function Profile() {
         github: normalizeUrl(profile.github),
         portfolio: normalizeUrl(profile.portfolio),
         profile_photo: normalizeUrl(profile.profile_photo),
+        recruiter_discoverable: true,
+        resume_discoverable: true,
       };
 
       const saved = await api("/api/candidates/me", {
@@ -234,19 +319,44 @@ export function Profile() {
         </div>
       </section>
 
-      <form className="profile-form" onSubmit={save}>
-        <section className="editor-block recruiter-visibility">
-          <div>
-            <span className="eyebrow">Privacy</span>
-            <h2>Profile and resume visibility</h2>
-            <p className="muted">Choose whether recruiters can discover your profile and access your available resume. Your email and phone number stay private.</p>
+      {/* Side-by-Side Skills and Education Reference Summary */}
+      {Boolean((profile.technical_skills?.length || profile.skills?.length) || profile.education?.length) && (
+        <section className="dashboard-panel profile-overview-card" aria-label="Profile and experience overview">
+          <div className="profile-info-header">
+            <span className="eyebrow candidate-info-eyebrow">CANDIDATE INFORMATION</span>
+            <h3 className="profile-experience-heading">Profile and experience</h3>
           </div>
-          <div className="privacy-toggle-list">
-            <label className="checkbox-label"><input type="checkbox" checked={Boolean(profile.recruiter_discoverable)} onChange={(event) => update("recruiter_discoverable", event.target.checked)}/> Allow recruiters to discover my profile</label>
-            <label className="checkbox-label"><input type="checkbox" checked={Boolean(profile.resume_discoverable)} onChange={(event) => update("resume_discoverable", event.target.checked)}/> Allow recruiters to view my resume</label>
+          <div className="profile-side-by-side-grid">
+            <div className="profile-side-col skills-col">
+              <h4 className="compact-side-heading">Skills</h4>
+              <p className="skills-inline-text">
+                {(profile.technical_skills?.length ? profile.technical_skills : profile.skills || []).map(normalizeSkill).filter(Boolean).join(", ") || "Not provided"}
+              </p>
+            </div>
+            <div className="profile-side-col education-col">
+              <h4 className="compact-side-heading">Education</h4>
+              {profile.education?.length > 0 ? (
+                <ul className="education-bullet-list">
+                  {profile.education.map((edu, index) => {
+                    const bulletText = formatEducationBulletLine(edu);
+                    if (!bulletText) return null;
+                    return (
+                      <li key={`edu-sum-${index}`} className="education-bullet-item">
+                        <span className="bullet-dot">•</span>
+                        <span className="bullet-text">{bulletText}</span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : (
+                <p className="muted">Not provided</p>
+              )}
+            </div>
           </div>
         </section>
+      )}
 
+      <form className="profile-form" onSubmit={save}>
         <section className="editor-block">
           <div className="section-heading">
             <div>
@@ -343,102 +453,80 @@ export function Profile() {
           </label>
         </section>
 
-        <section className="editor-block">
-          <div className="section-heading">
-            <div>
-              <span className="eyebrow">Professional information</span>
-              <h2>Your direction</h2>
-            </div>
-          </div>
-          <label>
-            Professional headline
-            <input
-              maxLength="160"
-              value={profile.headline || ""}
-              onChange={(e) => update("headline", e.target.value)}
-              placeholder="e.g. Product designer building accessible tools"
-            />
-          </label>
-          <label>
-            About me / career objective
-            <textarea
-              rows="5"
-              maxLength="3000"
-              value={profile.summary || ""}
-              onChange={(e) => update("summary", e.target.value)}
-            />
-          </label>
-          <div className="form-grid">
-            <label>
-              Current job title (optional)
-              <input
-                maxLength="120"
-                value={profile.current_job_title || ""}
-                onChange={(e) => update("current_job_title", e.target.value)}
-              />
-            </label>
-            <label>
-              Total experience (optional)
-              <input
-                maxLength="40"
-                value={profile.total_experience || ""}
-                onChange={(e) => update("total_experience", e.target.value)}
-                placeholder="e.g. 3 years"
-              />
-            </label>
-            <label>
-              Employment status
-              <select
-                value={profile.employment_status || ""}
-                onChange={(e) => update("employment_status", e.target.value)}
-              >
-                <option value="">Choose status</option>
-                <option>Employed</option>
-                <option>Unemployed</option>
-                <option>Freelance</option>
-                <option>Student</option>
-                <option>Open to work</option>
-              </select>
-            </label>
-          </div>
-        </section>
+       <section className="editor-block">
+  <div className="section-heading">
+    <div>
+      <span className="eyebrow">Professional information</span>
+      <h2>Your direction</h2>
+    </div>
+  </div>
+
+  <label>
+    Professional headline
+    <input
+      maxLength="160"
+      value={profile.headline || ""}
+      onChange={(e) => update("headline", e.target.value)}
+      placeholder="e.g. Aspiring Software Developer"
+    />
+  </label>
+
+  <label>
+    About me / career objective
+    <textarea
+      rows="5"
+      maxLength="3000"
+      value={profile.summary || ""}
+      onChange={(e) => update("summary", e.target.value)}
+      placeholder="Write a short introduction about your skills, interests, career goals, and experience..."
+    />
+  </label>
+
+  <div className="form-grid">
+    <label>
+      Current job title (optional)
+      <input
+        maxLength="120"
+        value={profile.current_job_title || ""}
+        onChange={(e) => update("current_job_title", e.target.value)}
+        placeholder="e.g. Fresher | Aspiring Software Developer"
+      />
+    </label>
+
+    <label>
+      Total experience (optional)
+      <input
+        maxLength="40"
+        value={profile.total_experience || ""}
+        onChange={(e) => update("total_experience", e.target.value)}
+        placeholder="e.g. 0 Years (Fresher)"
+      />
+    </label>
+
+    <label>
+      Employment status
+      <select
+        value={profile.employment_status || ""}
+        onChange={(e) => update("employment_status", e.target.value)}
+      >
+        <option value="">Choose status</option>
+        <option>Employed</option>
+        <option>Unemployed</option>
+        <option>Freelance</option>
+        <option>Student</option>
+        <option>Open to work</option>
+      </select>
+    </label>
+  </div>
+</section>
 
         <section className="editor-block">
           <div className="section-heading">
             <div>
               <span className="eyebrow">Skills</span>
-              <h2>Your strengths</h2>
+              <h2>Technical skills and soft skills</h2>
             </div>
           </div>
-          <div className="chip-list">
-            {(profile.skills || []).map((rawSkill, idx) => {
-              const skill = normalizeSkill(rawSkill);
-              if (!skill) return null;
-              return (
-                <button
-                  type="button"
-                  className="skill-chip"
-                  key={`${skill}-${idx}`}
-                  onClick={() =>
-                    update(
-                      "skills",
-                      (profile.skills || []).filter((_, i) => i !== idx)
-                    )
-                  }
-                >
-                  {skill} <span aria-label={`Remove ${skill}`}>×</span>
-                </button>
-              );
-            })}
-          </div>
-          <input
-            value={skillsInput}
-            maxLength="80"
-            onChange={(e) => setSkillsInput(e.target.value)}
-            onKeyDown={addSkill}
-            placeholder="Type a skill and press Enter"
-          />
-          <small className="muted">Select a skill tag to remove it.</small>
           <div className="form-grid profile-extracted-skill-fields">
             <label>Technical skills<textarea rows="3" value={profileListText(profile.technical_skills)} placeholder="Not provided" onChange={event => update("technical_skills", event.target.value.split("\n").map(value => value.trim()).filter(Boolean))}/></label>
             <label>Soft skills<textarea rows="3" value={profileListText(profile.soft_skills)} placeholder="Not provided" onChange={event => update("soft_skills", event.target.value.split("\n").map(value => value.trim()).filter(Boolean))}/></label>
@@ -467,100 +555,136 @@ export function Profile() {
               + Add education
             </button>
           </div>
-          {(profile.education || []).map((entry, index) => (
-            <div className="repeat-card" key={entry.id || index}>
-              <div className="form-grid">
-                <label>
-                  Degree
-                  <input
-                    required
-                    maxLength="120"
-                    value={entry.degree || entry.qualification || ""}
-                    onChange={(e) => updateList("education", index, "degree", e.target.value)}
-                  />
-                </label>
-                <label>
-                  Institution
-                  <input
-                    required
-                    maxLength="160"
-                    value={entry.institution || entry.college || ""}
-                    onChange={(e) => updateList("education", index, "institution", e.target.value)}
-                  />
-                </label>
-                <label>
-                  Field of study
-                  <input
-                    maxLength="120"
-                    value={entry.field_of_study || ""}
-                    onChange={(e) => updateList("education", index, "field_of_study", e.target.value)}
-                  />
-                </label>
-                <label>
-                  Start year
-                  <input
-                    type="number"
-                    min="1950"
-                    max="2100"
-                    value={entry.start_year ?? ""}
-                    onChange={(e) =>
-                      updateList(
-                        "education",
-                        index,
-                        "start_year",
-                        e.target.value ? Number(e.target.value) : null
-                      )
-                    }
-                  />
-                </label>
-                <label>
-                  End year
-                  <input
-                    type="number"
-                    min="1950"
-                    max="2100"
-                    disabled={entry.currently_studying}
-                    value={entry.end_year ?? entry.graduation_year ?? ""}
-                    onChange={(e) =>
-                      updateList(
-                        "education",
-                        index,
-                        "end_year",
-                        e.target.value ? Number(e.target.value) : null
-                      )
-                    }
-                  />
-                </label>
-                <label>
-                  Grade / CGPA (optional)
-                  <input
-                    maxLength="40"
-                    value={entry.score || ""}
-                    onChange={(e) => updateList("education", index, "score", e.target.value)}
-                  />
-                </label>
-              </div>
-              <label className="checkbox-label">
-                <input
-                  type="checkbox"
-                  checked={Boolean(entry.currently_studying)}
-                  onChange={(e) =>
-                    updateList("education", index, "currently_studying", e.target.checked)
-                  }
-                />{" "}
-                Currently studying
-              </label>
-              <button
-                type="button"
-                className="text-button danger-text"
-                onClick={() =>
-                  setPendingDelete({ key: "education", index, label: "education record" })
-                }
-              >
-                Remove education
-              </button>
+
+          {/* Clean Resume-Style Education Preview */}
+          {profile.education?.length > 0 && (
+            <div className="education-resume-preview-box">
+              <span className="education-preview-label">Saved Qualifications</span>
+              <ul className="education-bullet-list">
+                {profile.education.map((entry, index) => {
+                  const bulletText = formatEducationBulletLine(entry);
+                  if (!bulletText) return null;
+                  return (
+                    <li key={`edu-preview-${index}`} className="education-bullet-item">
+                      <span className="bullet-dot">•</span>
+                      <span className="bullet-text">{bulletText}</span>
+                    </li>
+                  );
+                })}
+              </ul>
             </div>
-          ))}
+          )}
+
+          {(profile.education || []).map((entry, index) => {
+            const formatted = formatEducationItem(entry);
+            return (
+              <div className="repeat-card" key={entry.id || index}>
+                {formatted && (
+                  <div className="repeat-card-resume-summary">
+                    <p className="education-resume-record">
+                      <strong className="education-resume-institution">{formatted.institution}</strong>
+                      {formatted.details && (
+                        <>
+                          <span className="education-resume-sep"> — </span>
+                          <span className="education-resume-details">{formatted.details}</span>
+                        </>
+                      )}
+                    </p>
+                  </div>
+                )}
+                <div className="form-grid">
+                  <label>
+                    Degree
+                    <input
+                      required
+                      maxLength="120"
+                      value={entry.degree || entry.qualification || ""}
+                      onChange={(e) => updateList("education", index, "degree", e.target.value)}
+                    />
+                  </label>
+                  <label>
+                    Institution
+                    <input
+                      required
+                      maxLength="160"
+                      value={entry.institution || entry.college || ""}
+                      onChange={(e) => updateList("education", index, "institution", e.target.value)}
+                    />
+                  </label>
+                  <label>
+                    Field of study
+                    <input
+                      maxLength="120"
+                      value={entry.field_of_study || ""}
+                      onChange={(e) => updateList("education", index, "field_of_study", e.target.value)}
+                    />
+                  </label>
+                  <label>
+                    Start year
+                    <input
+                      type="number"
+                      min="1950"
+                      max="2100"
+                      value={entry.start_year ?? ""}
+                      onChange={(e) =>
+                        updateList(
+                          "education",
+                          index,
+                          "start_year",
+                          e.target.value ? Number(e.target.value) : null
+                        )
+                      }
+                    />
+                  </label>
+                  <label>
+                    End year
+                    <input
+                      type="number"
+                      min="1950"
+                      max="2100"
+                      disabled={entry.currently_studying}
+                      value={entry.end_year ?? entry.graduation_year ?? ""}
+                      onChange={(e) =>
+                        updateList(
+                          "education",
+                          index,
+                          "end_year",
+                          e.target.value ? Number(e.target.value) : null
+                        )
+                      }
+                    />
+                  </label>
+                  <label>
+                    Grade / CGPA (optional)
+                    <input
+                      maxLength="40"
+                      value={entry.score || ""}
+                      onChange={(e) => updateList("education", index, "score", e.target.value)}
+                    />
+                  </label>
+                </div>
+                <label className="checkbox-label">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(entry.currently_studying)}
+                    onChange={(e) =>
+                      updateList("education", index, "currently_studying", e.target.checked)
+                    }
+                  />{" "}
+                  Currently studying
+                </label>
+                <button
+                  type="button"
+                  className="text-button danger-text"
+                  onClick={() =>
+                    setPendingDelete({ key: "education", index, label: "education record" })
+                  }
+                >
+                  Remove education
+                </button>
+              </div>
+            );
+          })}
           {!profile.education?.length && <p className="muted">No education added yet.</p>}
         </section>
 

@@ -39,6 +39,15 @@ def normalize_resume_text(value: str) -> str:
     text = unicodedata.normalize("NFKC", str(value or ""))
     text = text.replace("\u00ad", "").replace("\u200b", "").replace("\ufeff", "")
     text = text.replace("\r\n", "\n").replace("\r", "\n").replace("\f", "\n")
+    # Pre-split inline section transitions that appear after delimiters like comma, pipe, semicolon
+    inline_headers = (
+        "certifications", "certificate", "certificates", "soft skills", "technical skills",
+        "education", "academic background", "experience", "work experience",
+        "projects", "internships", "skills"
+    )
+    for header in inline_headers:
+        pattern = rf"(?<=[,;|•▪◦‣])\s*({re.escape(header)})\s*([,:|–—-]\s*|$)"
+        text = re.sub(pattern, r"\n\1\2", text, flags=re.IGNORECASE)
     # Join words split at a line ending while leaving ordinary item boundaries intact.
     return re.sub(r"(?<=\w)-[ \t]*\n[ \t]*(?=\w)", "", text)
 
@@ -83,10 +92,10 @@ def _section_heading(line: str) -> tuple[str | None, str]:
     cleaned = re.sub(r"^\d+(?:\.\d+)*[.)\s]+", "", cleaned)
     for alias, section in _HEADER_ALIASES:
         alias_pattern = r"[\W_]+".join(re.escape(part) for part in alias.split())
-        match = re.match(r"^\s*" + alias_pattern + r"(?=$|[\s:|–—-])", cleaned, re.IGNORECASE)
+        match = re.match(r"^\s*" + alias_pattern + r"(?=$|[\s,:|–—-])", cleaned, re.IGNORECASE)
         if match:
             tail = cleaned[match.end():]
-            if not tail.strip(" \t:|–—-"):
+            if not tail.strip(" \t,:|–—-"):
                 return section, ""
             # "Technologies: ..." is usually a project detail label, not a
             # section boundary. Only a standalone "Technologies" line starts
@@ -101,13 +110,13 @@ def _section_heading(line: str) -> tuple[str | None, str]:
                 continue
             # Headings followed by same-line content are accepted when a clear
             # separator is present, avoiding accidental matches in prose.
-            if tail and tail[0] in ":|–—-":
-                return section, tail[1:].strip(" \t:|–—-")
+            if tail and tail[0] in ",:|–—-":
+                return section, tail[1:].strip(" \t,:|–—-")
             if tail and tail[0].isspace():
                 return section, tail.strip()
     for alias in OTHER_SECTION_HEADERS:
         alias_pattern = r"[\W_]+".join(re.escape(part) for part in alias.split())
-        match = re.match(r"^\s*" + alias_pattern + r"(?=$|[\s:|–—-])", cleaned, re.IGNORECASE)
+        match = re.match(r"^\s*" + alias_pattern + r"(?=$|[\s,:|–—-])", cleaned, re.IGNORECASE)
         if match:
             return "__ignore__", ""
     return None, ""
@@ -292,6 +301,78 @@ def education_has_project_leak(education, projects) -> bool:
     return False
 
 
+def education_has_any_leak(education, projects=None) -> bool:
+    """Return true if education entries contain certifications, soft skills, or projects."""
+    if not education:
+        return False
+    values = education if isinstance(education, list) else [education]
+    for value in values:
+        text = value if isinstance(value, str) else " ".join(str(item) for item in value.values()) if isinstance(value, dict) else str(value or "")
+        if re.search(r"\b(?:certifications?|licenses?|licences?|soft\s+skills?)\b", text, re.IGNORECASE):
+            return True
+    return education_has_project_leak(education, projects)
+
+
+def decontaminate_education(education) -> tuple[list[str], list[str], list[str]]:
+    """Clean education entries by extracting any leaked certifications, soft skills, or projects.
+
+    Returns:
+        (clean_education, extracted_certifications, extracted_soft_skills)
+    """
+    values = education if isinstance(education, list) else ([education] if education else [])
+    clean_edu = []
+    extracted_certs = []
+    extracted_soft = []
+
+    for raw in values:
+        text = raw if isinstance(raw, str) else " ".join(str(v) for v in raw.values()) if isinstance(raw, dict) else str(raw or "")
+        text = text.strip()
+        if not text:
+            continue
+
+        has_certs = bool(re.search(r"\b(?:certifications?|licenses?|licences?)\b", text, re.IGNORECASE))
+        has_soft = bool(re.search(r"\b(?:soft\s+skills?)\b", text, re.IGNORECASE))
+        has_proj = bool(re.search(r"\b(?:projects?)\b", text, re.IGNORECASE))
+
+        if not (has_certs or has_soft or has_proj):
+            parts = re.split(r",\s*(?=[A-Z0-9][^,|]{2,80}\s*\|)", text)
+            clean_edu.extend([p.strip() for p in parts if p.strip()])
+            continue
+
+        marker_pattern = r"(?:^|[,;|•▪◦‣\n])\s*(CERTIFICATIONS?|LICENSES?|SOFT\s+SKILLS?|PROJECTS?)\s*([,:|–—-]\s*|$)"
+        splits = re.split(marker_pattern, text, flags=re.IGNORECASE)
+
+        edu_part = splits[0].strip(" \t,;|–—-")
+        if edu_part:
+            parts = re.split(r",\s*(?=[A-Z0-9][^,|]{2,80}\s*\|)", edu_part)
+            clean_edu.extend([p.strip() for p in parts if p.strip()])
+
+        idx = 1
+        while idx < len(splits):
+            header = splits[idx].strip().upper()
+            content = splits[idx + 2].strip(" \t,;|–—-") if idx + 2 < len(splits) else ""
+            if "CERTIF" in header or "LICEN" in header:
+                cert_items = re.split(r",\s*(?=[A-Z0-9][^,–—|-]{2,80}\s*[–—|])|\n+", content)
+                for c in cert_items:
+                    c_clean = c.strip(" \t,;|–—-")
+                    if c_clean:
+                        if " | " in c_clean and "–" not in c_clean.split(" | ")[0]:
+                            for sub in c_clean.split(" | "):
+                                if sub.strip():
+                                    extracted_certs.append(sub.strip())
+                        else:
+                            extracted_certs.append(c_clean)
+            elif "SOFT" in header:
+                skills_parts = re.split(r"[,;|•▪◦‣\n]+", content)
+                for s in skills_parts:
+                    s_clean = s.strip()
+                    if s_clean and len(s_clean) > 1:
+                        extracted_soft.append(s_clean)
+            idx += 3
+
+    return _unique_lines(clean_edu), _unique_lines(extracted_certs), _unique_lines(extracted_soft)
+
+
 def remove_project_leaks_from_education(education, projects):
     """Remove only Education records that contain a project heading/title/role."""
     values = education if isinstance(education, list) else ([education] if education else [])
@@ -333,12 +414,17 @@ def parse_resume_text(text: str, known_skills: list[str]) -> dict:
     if not technical_skills and not soft_skills:
         technical_skills = extract_skills(text, known_skills)
     skills = _unique_lines(technical_skills)
+    edu_clean, certs_extra, soft_extra = decontaminate_education(sections["education"])
+    sections["education"] = edu_clean
+    sections["certifications"] = _unique_lines(sections["certifications"] + certs_extra)
+    sections["soft_skills"] = _unique_lines(sections["soft_skills"] + soft_extra)
+
     return {
         "name": name,
         "email": email_match.group(0) if email_match else None,
         "phone": phone_match.group(0).strip() if phone_match else None,
         "technical_skills": technical_skills,
-        "soft_skills": soft_skills,
+        "soft_skills": sections["soft_skills"],
         "skills": skills,
         "education": sections["education"],
         "certifications": sections["certifications"],

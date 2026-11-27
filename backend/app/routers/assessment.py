@@ -2,14 +2,11 @@ import asyncio
 import json
 import random
 import re
-import uuid
 from datetime import datetime, timedelta, timezone
-from pathlib import Path
 from typing import List
 
 from bson import ObjectId
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
-from fastapi.responses import FileResponse
 from pymongo.errors import DuplicateKeyError
 
 from app.config import settings
@@ -570,11 +567,11 @@ async def approve_assessment_template(template_id: str, user=Depends(require_rol
         {"$set": {"status": "published", "questions_approved": True, "approved_by": str(user["_id"]), "approved_at": datetime.now(timezone.utc), "published_at": datetime.now(timezone.utc), "updated_at": datetime.now(timezone.utc)}},
     )
     if not result.modified_count:
-        template = await db.assessment_templates.find_one({"_id": ObjectId(template_id), "recruiter_id": str(user["_id"]), "status": "draft"})
+        template = await db.assessment_templates.find_one({"_id": ObjectId(template_id), "recruiter_id": str(user["_id"])})
         if not template:
             raise HTTPException(status_code=404, detail="Draft assessment not found")
-        if template.get("questions_approved"):
-            return {"id": template_id, "questions_approved": True}
+        if template.get("status") == "published" or template.get("questions_approved"):
+            return {"id": template_id, "status": "published", "questions_approved": True}
         raise HTTPException(status_code=409, detail="Assessment could not be approved")
     return {"id": template_id, "status": "published", "questions_approved": True}
 
@@ -586,9 +583,11 @@ async def assign_assessment_template(template_id: str, payload: dict, user=Depen
     template = await db.assessment_templates.find_one({"_id": ObjectId(template_id), "recruiter_id": str(user["_id"])})
     if not template:
         raise HTTPException(status_code=404, detail="Assessment template not found")
-    if not template.get("questions_approved"):
+    if not template.get("questions_approved") and template.get("status") != "published":
         raise HTTPException(status_code=409, detail="Preview and approve the assessment questions before publishing")
-    job = await db.jobs.find_one({"_id": ObjectId(template["job_id"]), "recruiter_id": str(user["_id"])})
+    template_job_id = str(template.get("job_id", ""))
+    job_oid = ObjectId(template_job_id) if ObjectId.is_valid(template_job_id) else None
+    job = await db.jobs.find_one({"_id": job_oid, "recruiter_id": str(user["_id"])}) if job_oid else None
     if not job:
         raise HTTPException(status_code=404, detail="Job not found")
     ids = list(dict.fromkeys(str(value) for value in payload.get("application_ids", [])))
@@ -596,30 +595,121 @@ async def assign_assessment_template(template_id: str, payload: dict, user=Depen
         raise HTTPException(status_code=422, detail="Select at least one shortlisted candidate")
     assigned, skipped = [], []
     now = datetime.now(timezone.utc)
+    template_id_str = str(template["_id"])
+    already_assigned = set(str(x) for x in template.get("assigned_application_ids", []))
     for app_id in ids:
         if not ObjectId.is_valid(app_id):
+            skipped.append(app_id)
             continue
-        application = await db.applications.find_one({"_id": ObjectId(app_id), "job_id": template["job_id"], "status": "shortlisted"})
+        job_matches = [template_job_id]
+        if job_oid:
+            job_matches.append(job_oid)
+        application = await db.applications.find_one({
+            "_id": ObjectId(app_id),
+            "job_id": {"$in": job_matches},
+            "status": "shortlisted",
+        })
         if not application:
             skipped.append(app_id)
             continue
-        existing = await db.assessments.find_one({"application_id": app_id})
+        if app_id in already_assigned:
+            skipped.append(app_id)
+            continue
+        existing = await db.assessments.find_one({
+            "application_id": app_id,
+            "$or": [
+                {"template_id": template_id_str},
+                {"template_id": ObjectId(template_id_str)},
+            ],
+        })
         if existing:
             skipped.append(app_id)
             continue
-        snapshots = [dict(q) for q in template["question_snapshots"]]
+        snapshots = [dict(q) for q in template.get("question_snapshots", [])]
         snapshots, answer_key = randomize_and_snapshot_questions(snapshots)
         deadline = now + timedelta(days=7)
         candidate_id = str(application.get("candidate_id", ""))
-        assessment = {"application_id": app_id, "candidate_id": candidate_id, "job_id": template["job_id"], "recruiter_id": str(user["_id"]), "template_id": str(template["_id"]), "title": template["title"], "instructions": "Complete all questions within the time limit.", "total_questions": len(snapshots), "total_marks": template["total_marks"], "passing_marks": template["passing_marks"], "duration_minutes": template["duration_minutes"], "deadline": deadline, "status": "sent", "selected_topics": [template.get("topic", "")], "selected_subtopics": [], "question_ids": [q["id"] for q in snapshots], "question_snapshots": snapshots, "answer_key": answer_key, "created_at": now, "updated_at": now, "sent_at": now}
+        assessment = {
+            "application_id": app_id,
+            "candidate_id": candidate_id,
+            "job_id": template_job_id,
+            "recruiter_id": str(user["_id"]),
+            "template_id": template_id_str,
+            "title": template["title"],
+            "instructions": "Complete all questions within the time limit.",
+            "total_questions": len(snapshots),
+            "total_marks": template["total_marks"],
+            "passing_marks": template["passing_marks"],
+            "duration_minutes": template["duration_minutes"],
+            "deadline": deadline,
+            "status": "sent",
+            "selected_topics": [template.get("topic", "")],
+            "selected_subtopics": [],
+            "question_ids": [q["id"] for q in snapshots],
+            "question_snapshots": snapshots,
+            "answer_key": answer_key,
+            "created_at": now,
+            "updated_at": now,
+            "sent_at": now,
+        }
         inserted = await db.assessments.insert_one(assessment)
         assessment_id = str(inserted.inserted_id)
-        await db.assessment_attempts.insert_one({"assessment_id": assessment_id, "candidate_id": candidate_id, "status": "not_started", "started_at": None, "submitted_at": None, "obtained_marks": None, "total_marks": template["total_marks"], "passing_marks": template["passing_marks"], "result": "pending", "evaluated_at": None, "answers": [], "created_at": now, "updated_at": now})
-        await create_notification(db, candidate_id, "First Round Assessment Invited", f"You have been invited to take the '{template['title']}' assessment.", "assessment_invited", assessment_id, "/candidate/assessments")
+        await db.assessment_attempts.insert_one({
+            "assessment_id": assessment_id,
+            "candidate_id": candidate_id,
+            "status": "not_started",
+            "started_at": None,
+            "submitted_at": None,
+            "obtained_marks": None,
+            "total_marks": template["total_marks"],
+            "passing_marks": template["passing_marks"],
+            "result": "pending",
+            "evaluated_at": None,
+            "answers": [],
+            "created_at": now,
+            "updated_at": now,
+        })
+        await create_notification(
+            db,
+            candidate_id,
+            "First Round Assessment Invited",
+            f"You have been invited to take the '{template['title']}' assessment.",
+            "assessment_invited",
+            assessment_id,
+            "/candidate/assessment-dashboard",
+            email_context={
+                "event_key": f"assessment-assigned:{assessment_id}",
+                "application_id": app_id, "assessment_title": template["title"],
+                "job_title": (application.get("job_snapshot") or {}).get("title", ""),
+                "deadline": deadline, "duration_minutes": template.get("duration_minutes"),
+                "details": [
+                    {"label": "Assessment", "value": template["title"]},
+                    {"label": "Role", "value": (application.get("job_snapshot") or {}).get("title", "Role")},
+                    {"label": "Deadline", "value": deadline},
+                    {"label": "Time limit", "value": f"{template.get('duration_minutes', 0)} minutes"},
+                ],
+                "action_path": "/candidate/assessment-dashboard", "action_label": "Start assessment",
+            },
+        )
         assigned.append(app_id)
     if assigned:
-        await db.assessment_templates.update_one({"_id": template["_id"]}, {"$set": {"status": "published", "published_at": now, "updated_at": now}, "$addToSet": {"assigned_application_ids": {"$each": assigned}}})
-    return {"assigned_application_ids": assigned, "skipped_application_ids": skipped, "publication_status": "published" if assigned else template.get("status", "draft")}
+        await db.assessment_templates.update_one(
+            {"_id": template["_id"]},
+            {
+                "$set": {
+                    "status": "published",
+                    "questions_approved": True,
+                    "published_at": template.get("published_at") or now,
+                    "updated_at": now,
+                },
+                "$addToSet": {"assigned_application_ids": {"$each": assigned}},
+            },
+        )
+    return {
+        "assigned_application_ids": assigned,
+        "skipped_application_ids": skipped,
+        "publication_status": "published" if (assigned or template.get("status") == "published") else template.get("status", "draft"),
+    }
 
 
 # -----------------------------------------------------------
@@ -1027,7 +1117,20 @@ async def create_assessment(
             f"You have been invited to take the '{doc['title']}' technical assessment.",
             "assessment_invited",
             str(doc["_id"]),
-            "/candidate/assessments",
+            "/candidate/assessment-dashboard",
+            email_context={
+                "event_key": f"assessment-assigned:{doc['_id']}",
+                "application_id": str(payload.application_id), "assessment_title": doc["title"],
+                "job_title": (application.get("job_snapshot") or {}).get("title", ""),
+                "deadline": doc.get("deadline"), "duration_minutes": doc.get("duration_minutes"),
+                "details": [
+                    {"label": "Assessment", "value": doc["title"]},
+                    {"label": "Role", "value": (application.get("job_snapshot") or {}).get("title", "Role")},
+                    {"label": "Deadline", "value": doc.get("deadline")},
+                    {"label": "Time limit", "value": f"{doc.get('duration_minutes', 0)} minutes"},
+                ],
+                "action_path": "/candidate/assessment-dashboard", "action_label": "Start assessment",
+            },
         )
 
     return AssessmentResponse.model_validate(serialize(doc))
@@ -1162,6 +1265,15 @@ async def send_assessment(
     if not assessment.get("question_snapshots") and not assessment.get("question_ids"):
         raise HTTPException(status_code=400, detail="Assessment must have questions")
 
+    application_id = str(assessment.get("application_id", ""))
+    application = await db.applications.find_one(
+        {"_id": ObjectId(application_id)}
+    ) if ObjectId.is_valid(application_id) else None
+    job_title = (application or {}).get("job_snapshot", {}).get("title", "")
+    if not job_title and ObjectId.is_valid(str(assessment.get("job_id", ""))):
+        job_doc = await db.jobs.find_one({"_id": ObjectId(assessment["job_id"])}, {"title": 1})
+        job_title = (job_doc or {}).get("title", "")
+
     now = datetime.now(timezone.utc)
     await db.assessments.update_one(
         {"_id": ObjectId(assessment_id)},
@@ -1201,6 +1313,19 @@ async def send_assessment(
         "assessment_invited",
         str(assessment["_id"]),
         "/candidate/assessments",
+        email_context={
+            "event_key": f"assessment-assigned:{assessment['_id']}",
+            "application_id": assessment.get("application_id"), "assessment_title": assessment["title"],
+            "job_title": job_title,
+            "deadline": assessment.get("deadline"), "duration_minutes": assessment.get("duration_minutes"),
+            "details": [
+                {"label": "Assessment", "value": assessment["title"]},
+                {"label": "Role", "value": job_title or "Role"},
+                {"label": "Deadline", "value": assessment.get("deadline")},
+                {"label": "Time limit", "value": f"{assessment.get('duration_minutes', 0)} minutes"},
+            ],
+            "action_path": "/candidate/assessments", "action_label": "Start assessment",
+        },
     )
 
     doc = await db.assessments.find_one({"_id": ObjectId(assessment_id)})
@@ -1292,8 +1417,6 @@ async def candidate_get_questions(
     attempt = await db.assessment_attempts.find_one({"assessment_id": str(assessment["_id"]), "candidate_id": str(user["_id"])})
     if not attempt:
         raise HTTPException(status_code=404, detail="Assessment attempt not found")
-    if not attempt.get("started_at") or not await db.proctoring_sessions.find_one({"assessment_id": str(assessment["_id"]), "candidate_id": str(user["_id"]), "consented_at": {"$exists": True}}):
-        raise HTTPException(status_code=409, detail="Complete camera permission and recording consent before accessing assessment questions.")
     if attempt.get("status") == "submitted":
         raise HTTPException(status_code=409, detail="Assessment already submitted")
     if attempt.get("status") == "time_expired":
@@ -1340,10 +1463,6 @@ async def candidate_get_assessment_session(
         raise HTTPException(status_code=404, detail="Assessment attempt not found")
     if attempt.get("status") in {"submitted", "time_expired"}:
         raise HTTPException(status_code=409, detail=f"Assessment attempt already {attempt['status']}")
-    proctoring = await db.proctoring_sessions.find_one({"assessment_id": str(assessment["_id"]), "candidate_id": str(user["_id"]), "consented_at": {"$exists": True}})
-    if not proctoring:
-        raise HTTPException(status_code=409, detail="Complete camera permission and recording consent before starting the assessment.")
-
     now = datetime.now(timezone.utc)
     started_at = attempt.get("started_at")
     if not started_at:
@@ -1428,8 +1547,6 @@ async def candidate_save_answer(
     attempt = await db.assessment_attempts.find_one({"assessment_id": str(assessment["_id"]), "candidate_id": str(user["_id"])})
     if not attempt:
         raise HTTPException(status_code=404, detail="Assessment attempt not found")
-    if not await db.proctoring_sessions.find_one({"assessment_id": str(assessment["_id"]), "candidate_id": str(user["_id"]), "consented_at": {"$exists": True}}):
-        raise HTTPException(status_code=409, detail="Camera consent is required before saving answers.")
     if not attempt.get("started_at"):
         raise HTTPException(status_code=409, detail="Start the assessment before saving answers")
     if attempt.get("status") in {"submitted", "time_expired"}:
@@ -1504,8 +1621,6 @@ async def candidate_submit_assessment(
     attempt = await db.assessment_attempts.find_one({"assessment_id": str(assessment["_id"]), "candidate_id": str(user["_id"])})
     if not attempt:
         raise HTTPException(status_code=404, detail="Assessment attempt not found")
-    if not await db.proctoring_sessions.find_one({"assessment_id": str(assessment["_id"]), "candidate_id": str(user["_id"]), "consented_at": {"$exists": True}}):
-        raise HTTPException(status_code=409, detail="Camera consent is required before submitting an assessment.")
     if not attempt.get("started_at"):
         raise HTTPException(status_code=409, detail="Start the assessment before submitting")
     if attempt.get("status") == "submitted":
@@ -1564,7 +1679,7 @@ async def candidate_submit_assessment(
             message,
             notification_type,
             str(assessment["_id"]),
-            "/candidate/assessments",
+            "/candidate/candidate-assessment-results",
         )
 
         await create_notification(
@@ -1599,14 +1714,14 @@ async def candidate_submit_assessment(
             db, assessment["candidate_id"],
             "Congratulations! Round 1 Cleared",
             "Congratulations! You have been selected for the next round. You have successfully cleared Round 1 – Technical Assessment.",
-            "assessment_cleared", str(assessment["_id"]), "/candidate/assessments",
+            "assessment_cleared", str(assessment["_id"]), "/candidate/candidate-assessment-results",
         )
     else:
         await create_notification(
             db, assessment["candidate_id"],
             "Round 1 Not Cleared",
             "Thank you for participating. Unfortunately, you have not qualified for the next round.",
-            "assessment_result", str(assessment["_id"]), "/candidate/assessments",
+            "assessment_result", str(assessment["_id"]), "/candidate/candidate-assessment-results",
         )
 
     await create_notification(
@@ -1959,210 +2074,4 @@ async def candidate_get_assessment_result(
     }))
 
 
-# -----------------------------------------------------------
-# Candidate proctoring sessions (private media files + Mongo metadata)
-# -----------------------------------------------------------
-
-PROCTORING_EVENTS = {
-    "face_missing", "multiple_faces", "looking_away", "camera_disabled",
-    "microphone_disabled", "tab_hidden", "camera_error", "recording_error",
-    "recording_completed", "detector_unavailable",
-}
-MAX_PROCTORING_CHUNK_BYTES = 8 * 1024 * 1024
-
-
-def _proctoring_file(storage_key: str) -> Path:
-    base = Path(settings.proctoring_storage_directory).resolve()
-    if not storage_key or Path(storage_key).name != storage_key or "/" in storage_key or "\\" in storage_key:
-        raise HTTPException(status_code=404, detail="Recording not found")
-    target = (base / storage_key).resolve()
-    if base not in target.parents:
-        raise HTTPException(status_code=404, detail="Recording not found")
-    return target
-
-
-@router.post("/candidate/assessments/{assessment_id}/proctoring/session")
-async def start_proctoring_session(assessment_id: str, payload: dict, user=Depends(require_role("candidate")), db=Depends(get_database)):
-    if payload.get("consent") is not True:
-        raise HTTPException(status_code=422, detail="Explicit consent is required before proctoring or recording can begin.")
-    if payload.get("camera_enabled") is not True:
-        raise HTTPException(status_code=422, detail="Enable camera access before starting the assessment.")
-    if not ObjectId.is_valid(assessment_id):
-        raise HTTPException(status_code=400, detail="Invalid assessment ID")
-    candidate_id = str(user["_id"])
-    assessment = await db.assessments.find_one({"_id": ObjectId(assessment_id), "candidate_id": candidate_id, "status": "sent"})
-    if not assessment:
-        raise HTTPException(status_code=404, detail="Active assessment not found")
-    attempt = await db.assessment_attempts.find_one({"assessment_id": assessment_id, "candidate_id": candidate_id})
-    if not attempt or attempt.get("status") in {"submitted", "time_expired"}:
-        raise HTTPException(status_code=409, detail="This assessment attempt cannot be started.")
-
-    now = datetime.now(timezone.utc)
-    deadline = assessment.get("deadline")
-    if deadline and deadline.tzinfo is None:
-        deadline = deadline.replace(tzinfo=timezone.utc)
-    if deadline and now > deadline:
-        raise HTTPException(status_code=409, detail="Assessment deadline has passed.")
-
-    proctoring = await db.proctoring_sessions.find_one({"assessment_id": assessment_id, "candidate_id": candidate_id})
-    recording_key = (proctoring or {}).get("recording_key") or f"{uuid.uuid4().hex}.webm"
-    values = {
-        "assessment_id": assessment_id,
-        "attempt_id": str(attempt["_id"]),
-        "candidate_id": candidate_id,
-        "recruiter_id": str(assessment.get("recruiter_id", "")),
-        "recording_key": recording_key,
-        "recording_status": (proctoring or {}).get("recording_status", "starting"),
-        "recording_content_type": "video/webm",
-        "consented_at": now,
-        "camera_enabled": True,
-        "microphone_enabled": bool(payload.get("microphone_enabled")),
-        "started_at": (proctoring or {}).get("started_at") or now,
-        "updated_at": now,
-        "review_required": bool((proctoring or {}).get("review_required", False)),
-        "review_status": (proctoring or {}).get("review_status", "clear"),
-    }
-    if proctoring:
-        await db.proctoring_sessions.update_one({"_id": proctoring["_id"]}, {"$set": values})
-        session_id = str(proctoring["_id"])
-    else:
-        values.update({"events": [], "recording_bytes": 0, "created_at": now})
-        inserted = await db.proctoring_sessions.insert_one(values)
-        session_id = str(inserted.inserted_id)
-
-    attempt_start = attempt.get("started_at") or now
-    await db.assessment_attempts.update_one(
-        {"_id": attempt["_id"]},
-        {"$set": {"status": "in_progress", "started_at": attempt_start, "proctoring_session_id": session_id, "updated_at": now}},
-    )
-    Path(settings.proctoring_storage_directory).mkdir(parents=True, exist_ok=True)
-    recording_path = _proctoring_file(recording_key)
-    recording_path.touch(exist_ok=True)
-    return {"session_id": session_id, "assessment_id": assessment_id, "consented_at": now, "events": (proctoring or {}).get("events", []), "recording_status": values["recording_status"]}
-
-
-@router.post("/candidate/assessments/{assessment_id}/proctoring/events")
-async def add_proctoring_event(assessment_id: str, payload: dict, user=Depends(require_role("candidate")), db=Depends(get_database)):
-    event_type = str(payload.get("event_type", ""))[:40]
-    if event_type not in PROCTORING_EVENTS:
-        raise HTTPException(status_code=422, detail="Unsupported proctoring event")
-    session = await db.proctoring_sessions.find_one({"assessment_id": assessment_id, "candidate_id": str(user["_id"])} )
-    if not session:
-        raise HTTPException(status_code=404, detail="Proctoring session not found")
-    now = datetime.now(timezone.utc)
-    event = {"event_type": event_type, "occurred_at": now, "client_timestamp": str(payload.get("client_timestamp", ""))[:60], "details": str(payload.get("details", ""))[:300]}
-    review_required = event_type not in {"recording_completed", "detector_unavailable"}
-    await db.proctoring_sessions.update_one(
-        {"_id": session["_id"]},
-        {"$push": {"events": {"$each": [event], "$slice": -500}}, "$set": {"updated_at": now, **({"review_required": True, "review_status": "pending_human_review"} if review_required else {})}},
-    )
-    if event_type == "recording_completed":
-        await db.proctoring_sessions.update_one({"_id": session["_id"]}, {"$set": {"recording_status": "completed", "recording_completed_at": now}})
-    return {"event": event, "review_required": bool(session.get("review_required")) or review_required, "review_status": "pending_human_review" if review_required else session.get("review_status", "clear")}
-
-
-@router.post("/candidate/assessments/{assessment_id}/proctoring/recording")
-async def append_proctoring_recording(assessment_id: str, chunk: UploadFile = File(...), user=Depends(require_role("candidate")), db=Depends(get_database)):
-    session = await db.proctoring_sessions.find_one({"assessment_id": assessment_id, "candidate_id": str(user["_id"]), "recording_status": {"$in": ["starting", "recording"]}})
-    if not session:
-        raise HTTPException(status_code=404, detail="Active recording session not found")
-    attempt = await db.assessment_attempts.find_one({"assessment_id": assessment_id, "candidate_id": str(user["_id"])})
-    if not attempt or attempt.get("status") in {"submitted", "time_expired"}:
-        raise HTTPException(status_code=409, detail="This assessment recording has ended.")
-    if not (chunk.content_type or "").startswith(("video/webm", "video/mp4", "application/octet-stream")):
-        raise HTTPException(status_code=415, detail="Unsupported recording format")
-    data = await chunk.read(MAX_PROCTORING_CHUNK_BYTES + 1)
-    if len(data) > MAX_PROCTORING_CHUNK_BYTES:
-        raise HTTPException(status_code=413, detail="Recording segment is too large")
-    max_bytes = max(1, settings.proctoring_max_recording_mb) * 1024 * 1024
-    if int(session.get("recording_bytes", 0)) + len(data) > max_bytes:
-        await db.proctoring_sessions.update_one({"_id": session["_id"]}, {"$set": {"recording_status": "size_limit_reached", "updated_at": datetime.now(timezone.utc)}})
-        raise HTTPException(status_code=413, detail=f"Recording limit of {settings.proctoring_max_recording_mb} MB reached")
-    path = _proctoring_file(session["recording_key"])
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("ab") as output:
-        output.write(data)
-    now = datetime.now(timezone.utc)
-    normalized_type = "video/mp4" if (chunk.content_type or "").startswith("video/mp4") else "video/webm"
-    await db.proctoring_sessions.update_one({"_id": session["_id"]}, {"$inc": {"recording_bytes": len(data)}, "$set": {"recording_status": "recording", "recording_content_type": normalized_type, "updated_at": now}})
-    return {"bytes_received": len(data), "recording_bytes": int(session.get("recording_bytes", 0)) + len(data)}
-
-
-async def _authorized_proctoring_session(assessment_id: str, user: dict, db, *, recruiter_only: bool = False):
-    if not ObjectId.is_valid(assessment_id):
-        raise HTTPException(status_code=400, detail="Invalid assessment ID")
-    assessment_query = {"_id": ObjectId(assessment_id)}
-    if user.get("role") == "recruiter":
-        assessment_query["recruiter_id"] = str(user["_id"])
-    elif user.get("role") not in {"admin", "candidate"}:
-        raise HTTPException(status_code=403, detail="Insufficient permissions")
-    if recruiter_only and user.get("role") not in {"admin", "recruiter"}:
-        raise HTTPException(status_code=403, detail="Insufficient permissions")
-    assessment = await db.assessments.find_one(assessment_query)
-    if not assessment:
-        raise HTTPException(status_code=404, detail="Assessment not found")
-    query = {"assessment_id": assessment_id}
-    if user.get("role") == "candidate":
-        query["candidate_id"] = str(user["_id"])
-    session = await db.proctoring_sessions.find_one(query)
-    if not session:
-        raise HTTPException(status_code=404, detail="Proctoring report not found")
-    return assessment, session
-
-
-@router.get("/candidate/assessments/{assessment_id}/proctoring/report")
-async def candidate_proctoring_report(assessment_id: str, user=Depends(require_role("candidate")), db=Depends(get_database)):
-    _, session = await _authorized_proctoring_session(assessment_id, user, db)
-    return {key: session.get(key) for key in ("assessment_id", "started_at", "consented_at", "events", "recording_status", "recording_bytes", "review_required", "review_status")}
-
-
-@router.get("/recruiter/results/{assessment_id}/proctoring")
-async def recruiter_proctoring_report(assessment_id: str, user=Depends(require_role("recruiter", "admin")), db=Depends(get_database)):
-    _, session = await _authorized_proctoring_session(assessment_id, user, db, recruiter_only=True)
-    return {key: session.get(key) for key in ("assessment_id", "candidate_id", "started_at", "consented_at", "events", "recording_status", "recording_bytes", "review_required", "review_status", "reviewed_by", "reviewed_at", "review_notes")}
-
-
-@router.get("/admin/proctoring")
-async def admin_proctoring_reports(user=Depends(require_role("admin")), db=Depends(get_database)):
-    sessions = await db.proctoring_sessions.find({}).sort("updated_at", -1).to_list(length=200)
-    results = []
-    for session in sessions:
-        assessment_id = session.get("assessment_id", "")
-        assessment = await db.assessments.find_one({"_id": ObjectId(assessment_id)}) if ObjectId.is_valid(assessment_id) else None
-        candidate_id = session.get("candidate_id", "")
-        candidate = await db.users.find_one({"_id": ObjectId(candidate_id)}, {"full_name": 1}) if ObjectId.is_valid(candidate_id) else None
-        results.append({
-            "assessment_id": assessment_id,
-            "assessment_title": (assessment or {}).get("title", "Assessment"),
-            "candidate_id": candidate_id,
-            "candidate_name": (candidate or {}).get("full_name", "Candidate"),
-            "started_at": session.get("started_at"),
-            "consented_at": session.get("consented_at"),
-            "events": session.get("events", []),
-            "recording_status": session.get("recording_status"),
-            "recording_bytes": session.get("recording_bytes", 0),
-            "review_required": session.get("review_required", False),
-            "review_status": session.get("review_status", "clear"),
-        })
-    return results
-
-
-@router.get("/recruiter/results/{assessment_id}/proctoring/recording")
-async def recruiter_proctoring_recording(assessment_id: str, user=Depends(require_role("recruiter", "admin")), db=Depends(get_database)):
-    _, session = await _authorized_proctoring_session(assessment_id, user, db, recruiter_only=True)
-    path = _proctoring_file(session.get("recording_key", ""))
-    if not path.is_file() or path.stat().st_size == 0:
-        raise HTTPException(status_code=404, detail="No recording is available")
-    return FileResponse(path, media_type=session.get("recording_content_type", "video/webm"), filename=f"assessment-{assessment_id}-recording.webm", headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"})
-
-
-@router.patch("/recruiter/results/{assessment_id}/proctoring/review")
-async def review_proctoring_report(assessment_id: str, payload: dict, user=Depends(require_role("recruiter")), db=Depends(get_database)):
-    _, session = await _authorized_proctoring_session(assessment_id, user, db, recruiter_only=True)
-    status_value = payload.get("review_status")
-    if status_value not in {"reviewed_no_issue", "confirmed_issue", "needs_follow_up"}:
-        raise HTTPException(status_code=422, detail="Choose a valid human review outcome")
-    now = datetime.now(timezone.utc)
-    notes = str(payload.get("review_notes", ""))[:2000]
-    await db.proctoring_sessions.update_one({"_id": session["_id"]}, {"$set": {"review_status": status_value, "reviewed_by": str(user["_id"]), "reviewed_at": now, "review_notes": notes, "updated_at": now}})
-    return {"review_status": status_value, "reviewed_at": now}
+# Proctoring removed.
