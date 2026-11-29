@@ -44,6 +44,11 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+
+@app.get("/", tags=["Health"])
+async def root() -> dict[str, str]:
+    return {"message": "SkillSphere API is running successfully"}
+
 # Allow all configured frontend origins (comma-separated in .env FRONTEND_URL).
 # Always includes both localhost and 127.0.0.1 variants so CORS works
 # regardless of which address the browser uses.

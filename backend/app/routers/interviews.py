@@ -722,10 +722,42 @@ async def submit_room_code(room_code: str, payload: CodeSubmitRequest, user=Depe
 
 @router.post("/room/{room_code}/end")
 async def end_room_interview(room_code: str, payload: InterviewEndRequest = InterviewEndRequest(), user=Depends(require_role("recruiter")), db=Depends(get_database)):
-    doc, is_recruiter = await _authorize_room_participant(room_code, user, db)
-    if not is_recruiter:
+    doc = await db.interviews.find_one({"room_code": room_code})
+    if not doc:
+        raise HTTPException(status_code=404, detail="Interview room not found")
+    if str(doc.get("recruiter_id")) != str(user.get("_id")) or user.get("role") != "recruiter":
         raise HTTPException(status_code=403, detail="Only the recruiter can end the interview")
+    if doc.get("status") == "completed":
+        await _sync_completed_application(db, doc)
+        return {
+            "status": "completed", "interview_id": str(doc["_id"]), "room_code": room_code,
+            "final_coding_record": doc.get("final_coding_record"),
+            "recordings": doc.get("recordings", []), "completed_at": doc.get("completed_at"),
+            "already_completed": True,
+        }
+    if doc.get("status") in {"cancelled", "rejected", "completing"}:
+        raise HTTPException(status_code=409, detail=f"Interview cannot be ended while {doc.get('status')}")
+
     now = datetime.now(timezone.utc)
+    # Atomically claim completion so duplicate clicks/retries cannot append
+    # duplicate completion events or coding evaluations.
+    claim = await db.interviews.update_one(
+        {"_id": doc["_id"], "status": {"$nin": ["completed", "cancelled", "rejected", "completing"]}},
+        {"$set": {"status": "completing", "completion_started_at": now, "updated_at": now}},
+    )
+    if not claim.modified_count:
+        latest = await db.interviews.find_one({"_id": doc["_id"]}) or doc
+        if latest.get("status") == "completed":
+            await _sync_completed_application(db, latest)
+            return {
+                "status": "completed", "interview_id": str(latest["_id"]), "room_code": room_code,
+                "final_coding_record": latest.get("final_coding_record"),
+                "recordings": latest.get("recordings", []), "completed_at": latest.get("completed_at"),
+                "already_completed": True,
+            }
+        raise HTTPException(status_code=409, detail="Interview completion is already being processed")
+
+    doc = await db.interviews.find_one({"_id": doc["_id"]}) or doc
     shared = doc.get("shared_problem") or {}
     live_room = room_manager.rooms.get(room_code) or {}
     live_code = live_room.get("code", "") if live_room.get("last_code_role") == "candidate" else payload.latest_shared_code
@@ -765,7 +797,10 @@ async def end_room_interview(room_code: str, payload: InterviewEndRequest = Inte
             # an execution or AI evaluation provider is temporarily unavailable.
             final_record = {**base_record, "evaluation": None, "evaluation_error": str(exc)}
 
-    update_set = {"status": "completed", "completed_at": now, "updated_at": now}
+    update_set = {
+        "status": "completed", "completed_at": now, "updated_at": now,
+        "completion_started_at": None,
+    }
     update_push = {"history": {
         "action": "completed", "at": now.isoformat(), "actor_id": str(user["_id"]),
         "actor_name": user.get("full_name", "Recruiter"),
@@ -774,21 +809,44 @@ async def end_room_interview(room_code: str, payload: InterviewEndRequest = Inte
     if final_record:
         update_set["final_coding_record"] = final_record
         update_push["ai_evaluations"] = eval_entry
-    await db.interviews.update_one({"_id": doc["_id"]}, {"$set": update_set, "$push": update_push})
-    if ObjectId.is_valid(str(doc.get("application_id", ""))):
-        application_set = {"interview.status": "completed", "interview.updated_at": now.isoformat(), "updated_at": now}
-        if final_record:
-            application_set["interview.coding_evaluation"] = final_record["evaluation"]
-            application_set["interview.coding_record_id"] = str(doc["_id"])
-        await db.applications.update_one(
-            {"_id": ObjectId(doc["application_id"])},
-            {"$set": application_set},
-        )
+    completed = await db.interviews.update_one(
+        {"_id": doc["_id"], "status": "completing"},
+        {"$set": update_set, "$push": update_push},
+    )
+    if not completed.modified_count:
+        raise HTTPException(status_code=409, detail="Interview completion could not be saved")
+    saved = await db.interviews.find_one({"_id": doc["_id"]}) or {}
+    await _sync_completed_application(db, saved)
     await room_manager.broadcast_room_event(room_code, {
-        "type": "interview_ended",
-        "message": "The recruiter has ended the interview.",
+        "type": "interview_ended", "message": "The recruiter has ended the interview.",
     })
-    return {"status": "completed", "final_coding_record": final_record}
+    return {
+        "status": "completed", "interview_id": str(doc["_id"]), "room_code": room_code,
+        "final_coding_record": saved.get("final_coding_record"),
+        "recordings": saved.get("recordings", []), "completed_at": saved.get("completed_at"),
+    }
+
+
+async def _sync_completed_application(db, interview: dict) -> None:
+    """Keep the parent application linked to the persisted interview record."""
+    application_id = str(interview.get("application_id", ""))
+    if not ObjectId.is_valid(application_id):
+        return
+    completed_at = interview.get("completed_at") or datetime.now(timezone.utc)
+    application_set = {
+        "interview.interview_id": str(interview.get("_id", "")),
+        "interview.room_code": interview.get("room_code"),
+        "interview.status": "completed",
+        "interview.updated_at": completed_at.isoformat() if isinstance(completed_at, datetime) else str(completed_at),
+        "updated_at": completed_at,
+    }
+    final_record = interview.get("final_coding_record")
+    if final_record:
+        application_set["interview.coding_evaluation"] = final_record.get("evaluation")
+        application_set["interview.coding_record_id"] = str(interview.get("_id", ""))
+    await db.applications.update_one(
+        {"_id": ObjectId(application_id)}, {"$set": application_set}
+    )
 
 
 @router.post("/room/{room_code}/code/snapshot")

@@ -1247,6 +1247,7 @@ export function InterviewRoom({ roomCode, user, onNavigate }) {
       if (result.final_coding_record?.evaluation) setAiEvaluation(result.final_coding_record.evaluation);
     } catch (err) {
       setError(err.message);
+      return;
     }
     intentionalCloseRef.current = true;
     if (wsRef.current?.readyState === WebSocket.OPEN) {
