@@ -13,6 +13,10 @@ client: AsyncMongoClient | None = None
 database = None
 
 
+class DatabaseUnavailableError(RuntimeError):
+    """Raised when a request needs MongoDB before a connection is ready."""
+
+
 async def connect_to_database() -> None:
     global client, database
 
@@ -88,6 +92,8 @@ async def close_database() -> None:
 
 def get_database():
     if database is None:
-        raise RuntimeError("Database is not connected.")
+        raise DatabaseUnavailableError(
+            "Database is temporarily unavailable. Please retry shortly."
+        )
 
     return database
