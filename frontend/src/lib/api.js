@@ -1,3 +1,5 @@
+import axios from "axios";
+
 export function formatApiError(body) {
   if (!body) return "Something went wrong";
   if (typeof body === "string") return body;
@@ -22,9 +24,7 @@ export function formatApiError(body) {
       })
       .filter(Boolean);
 
-    if (messages.length > 0) {
-      return messages.join("; ");
-    }
+    if (messages.length > 0) return messages.join("; ");
   }
 
   if (typeof detail === "object") {
@@ -39,58 +39,89 @@ export function formatApiError(body) {
   return String(detail);
 }
 
-const API_URL = (
-  import.meta.env.VITE_API_URL || "http://127.0.0.1:8000"
-).replace(/\/+$/, "").replace(/\/api$/i, "");
+const configuredApiUrl = import.meta.env.VITE_API_URL?.trim();
+export const API_URL = configuredApiUrl
+  ? configuredApiUrl.replace(/\/+$/, "").replace(/\/api$/i, "")
+  : "";
 
-export async function api(path, options = {}) {
+export const API_CONFIGURATION_ERROR =
+  "SkillSphere API is not configured. Set VITE_API_URL in the active Vite environment file and restart or rebuild the frontend.";
+
+export const apiClient = axios.create({
+  baseURL: API_URL || undefined,
+  headers: { Accept: "application/json" },
+});
+
+apiClient.interceptors.request.use((config) => {
+  if (!API_URL) throw new Error(API_CONFIGURATION_ERROR);
+
   const token =
     localStorage.getItem("skillsphere_token") ||
     sessionStorage.getItem("skillsphere_token");
 
-  const headers = {
-    ...(options.body instanceof FormData
-      ? {}
-      : { "Content-Type": "application/json" }),
-    ...(options.headers || {})
-  };
-
-  if (token) {
-    headers.Authorization = `Bearer ${token}`;
+  if (token) config.headers.Authorization = `Bearer ${token}`;
+  if (config.data instanceof FormData) {
+    delete config.headers["Content-Type"];
+    delete config.headers["content-type"];
   }
 
-  let response;
+  return config;
+});
 
-  try {
-    response = await fetch(`${API_URL}${path}`, {
-      ...options,
-      headers
-    });
-  } catch {
-    throw new Error(
-      `Cannot connect to SkillSphere API at ${API_URL}. ` +
-      "Please make sure the FastAPI backend is running."
-    );
+apiClient.interceptors.response.use(
+  (response) => response,
+  async (error) => {
+    if (!error.response) {
+      if (!API_URL) error.message = API_CONFIGURATION_ERROR;
+      else if (error.request) {
+        error.message =
+          `Cannot connect to SkillSphere API at ${API_URL}. ` +
+          "Please check your connection and make sure the FastAPI backend is running.";
+      }
+      return Promise.reject(error);
+    }
+
+    const { status, data } = error.response;
+    error.status = status;
+
+    if (status === 401) {
+      localStorage.removeItem("skillsphere_token");
+      sessionStorage.removeItem("skillsphere_token");
+      window.dispatchEvent(new Event("skillsphere:unauthorized"));
+    }
+
+    let body = data;
+    if (typeof Blob !== "undefined" && body instanceof Blob) {
+      try {
+        const text = await body.text();
+        body = text ? JSON.parse(text) : {};
+      } catch {
+        body = {};
+      }
+    }
+    error.message = formatApiError(body);
+    return Promise.reject(error);
+  }
+);
+
+export async function api(path, options = {}) {
+  const { body, ...requestOptions } = options;
+  let data = body;
+
+  // Existing call sites pass JSON.stringify(payload); decode it so Axios
+  // applies its standard JSON request transformation and content type.
+  if (typeof data === "string") {
+    try {
+      data = JSON.parse(data);
+    } catch {
+      // Keep non-JSON request bodies as provided.
+    }
   }
 
-  const body = await response.json().catch(() => ({}));
-
-  if (response.status === 401) {
-    localStorage.removeItem("skillsphere_token");
-    sessionStorage.removeItem("skillsphere_token");
-
-    window.dispatchEvent(
-      new Event("skillsphere:unauthorized")
-    );
-  }
-
-  if (!response.ok) {
-    const error = new Error(formatApiError(body));
-    error.status = response.status;
-    throw error;
-  }
-
-  return body;
+  const response = await apiClient.request({
+    url: path,
+    ...requestOptions,
+    data,
+  });
+  return response.data;
 }
-
-export { API_URL };

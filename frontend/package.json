@@ -12,6 +12,7 @@
     "@tensorflow-models/coco-ssd": "^2.2.3",
     "@tensorflow/tfjs": "^4.20.0",
     "@vitejs/plugin-react": "latest",
+    "axios": "^1.21.1",
     "react": "latest",
     "react-dom": "latest",
     "react-router-dom": "^7.18.5",

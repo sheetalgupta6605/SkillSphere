@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { api, API_URL } from "../../lib/api";
+import { api, apiClient } from "../../lib/api";
 import { EmptyState } from "../../components/Layout";
 
 const STATUS_LABELS = {
@@ -121,10 +121,8 @@ export function AssessmentResults({ onNavigate, assessmentId }) {
       setProctoringReport(report);
       setReviewNotes(report.review_notes || "");
       if (report.recording_bytes > 0 && !recordingUrl) {
-        const token = localStorage.getItem("skillsphere_token") || sessionStorage.getItem("skillsphere_token");
-        const response = await fetch(`${API_URL}/api/assessment/recruiter/results/${selectedSummary.id}/proctoring/recording`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
-        if (!response.ok) throw new Error("Recording could not be loaded. Check that you are authorized to view it.");
-        setRecordingUrl(URL.createObjectURL(await response.blob()));
+        const response = await apiClient.get(`/api/assessment/recruiter/results/${selectedSummary.id}/proctoring/recording`, { responseType: "blob" });
+        setRecordingUrl(URL.createObjectURL(response.data));
       }
     } catch (err) { setProctoringError(err.message || "Proctoring report is unavailable."); }
   }

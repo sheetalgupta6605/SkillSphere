@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { API_URL, api } from "../../lib/api";
+import { API_URL, api, apiClient } from "../../lib/api";
 import { EmptyState } from "../../components/Layout";
 import { formatEducationItem, formatEducationBulletLine } from "../../lib/education";
 
@@ -54,10 +54,7 @@ export function ResumeSearch() {
   async function resumeAction(id, download = false) {
     setError(""); setPreview(null);
     try {
-      const token = localStorage.getItem("skillsphere_token") || sessionStorage.getItem("skillsphere_token");
-      const response = await fetch(`${API_URL}/api/recruiter/resume-search/${id}/resume?download=${download}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
-      if (!response.ok) { const body = await response.json().catch(() => ({})); throw new Error(body.detail || "Resume is unavailable."); }
-      const blob = await response.blob();
+      const { data: blob } = await apiClient.get(`/api/recruiter/resume-search/${id}/resume`, { params: { download }, responseType: "blob" });
       if (download) { const url = URL.createObjectURL(blob); const link = document.createElement("a"); link.href = url; link.download = candidate?.resume?.name || "candidate-resume.pdf"; link.click(); URL.revokeObjectURL(url); }
       else setPreview(URL.createObjectURL(blob));
     } catch (err) { setError(err.message); }

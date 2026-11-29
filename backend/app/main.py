@@ -57,6 +57,7 @@ _allowed_origins = list(
         settings.frontend_origins
         + [
             "http://localhost:5173",
+            "https://skillsphere-frontend-0ui6.onrender.com",
             "http://127.0.0.1:5173",
             "http://localhost:5174",
             "http://127.0.0.1:5174",

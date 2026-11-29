@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { API_URL, api } from "../../lib/api";
+import { api, apiClient } from "../../lib/api";
 import { EmptyState } from "../../components/Layout";
 import { StatusMessage } from "../../components/ui";
 
@@ -57,12 +57,7 @@ export function InterviewRecords() {
     setLoadingRec((prev) => ({ ...prev, [key]: true }));
     setError("");
     try {
-      const token = localStorage.getItem("skillsphere_token") || sessionStorage.getItem("skillsphere_token");
-      const resp = await fetch(`${API_URL}/api/interviews/${interviewId}/recording/${recordingId}`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-      });
-      if (!resp.ok) throw new Error("Failed to load interview recording.");
-      const blob = await resp.blob();
+      const { data: blob } = await apiClient.get(`/api/interviews/${interviewId}/recording/${recordingId}`, { responseType: "blob" });
       const url = URL.createObjectURL(blob);
       setVideoUrls((prev) => ({ ...prev, [key]: url }));
     } catch (err) {

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { API_URL, api } from "../../lib/api";
+import { API_URL, api, apiClient } from "../../lib/api";
 import { EmptyState } from "../../components/Layout";
 import { formatEducationItem, formatEducationBulletLine } from "../../lib/education";
 
@@ -110,11 +110,9 @@ export function Applicants({ onNavigate }) {
 async function openResume(applicationId, preview) {
   const previewWindow = preview ? window.open("about:blank", "_blank") : null;
   if (preview && !previewWindow) throw new Error("Allow pop-ups to preview the resume.");
-  const token = localStorage.getItem("skillsphere_token") || sessionStorage.getItem("skillsphere_token");
   try {
-    const response = await fetch(`${API_URL}/api/recruiter/applicants/${applicationId}/resume?preview=${preview}`, { headers: { Authorization: `Bearer ${token}` } });
-    if (!response.ok) { const body = await response.json().catch(() => ({})); throw new Error(body.detail || "Could not retrieve resume"); }
-    const url = URL.createObjectURL(await response.blob());
+    const { data: blob } = await apiClient.get(`/api/recruiter/applicants/${applicationId}/resume`, { params: { preview }, responseType: "blob" });
+    const url = URL.createObjectURL(blob);
     if (preview) previewWindow.location.href = url;
     else { const a = document.createElement("a"); a.href = url; a.download = "candidate-resume.pdf"; a.click(); }
     window.setTimeout(() => URL.revokeObjectURL(url), 60000);

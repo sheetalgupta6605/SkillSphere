@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Jobs } from "./Jobs";
-import { API_URL } from "../lib/api";
+import { api, API_CONFIGURATION_ERROR } from "../lib/api";
 
 export function Landing({ onNavigate, onNavigateSection, onRequireLogin, user }) {
   const [backendStatus, setBackendStatus] = useState("Checking backend...");
@@ -10,12 +10,11 @@ export function Landing({ onNavigate, onNavigateSection, onRequireLogin, user })
   }
 
   useEffect(() => {
-    fetch(`${API_URL}/health`)
-      .then((response) => (response.ok ? response.json() : Promise.reject()))
+    api("/health")
       .then((data) =>
         setBackendStatus(data.status === "success" ? "Backend connected" : "Backend unavailable")
       )
-      .catch(() => setBackendStatus("Backend unavailable"));
+      .catch((error) => setBackendStatus(error.message === API_CONFIGURATION_ERROR ? error.message : "Backend unavailable"));
   }, []);
 
   return (
