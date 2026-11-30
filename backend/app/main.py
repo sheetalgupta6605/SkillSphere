@@ -33,20 +33,15 @@ logger = logging.getLogger("skillsphere.startup")
 
 
 async def initialize_database_with_retries() -> None:
-    """Connect MongoDB and create indexes without blocking API startup."""
+    """Connect MongoDB with retries; index problems must not discard a good connection."""
     retry_delay = 2
 
     while True:
         try:
             await connect_to_database()
-            await create_indexes()
-            logger.info("MongoDB initialization and index setup completed.")
-            return
         except asyncio.CancelledError:
             raise
         except Exception as exc:
-            # Index creation can fail after the connection is established; clear
-            # partial global state before retrying the complete initialization.
             try:
                 await close_database()
             except Exception:
@@ -60,6 +55,19 @@ async def initialize_database_with_retries() -> None:
             )
             await asyncio.sleep(retry_delay)
             retry_delay = min(retry_delay * 2, 30)
+            continue
+
+        # A duplicate or incompatible legacy index should be diagnosed, but it
+        # must not close an otherwise healthy Mongo connection and take every
+        # API route offline. Index setup is retried on the next process start.
+        try:
+            await create_indexes()
+            logger.info("MongoDB connection and index setup completed.")
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            logger.exception("MongoDB is connected, but index setup was incomplete.")
+        return
 
 
 @asynccontextmanager

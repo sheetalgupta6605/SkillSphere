@@ -1,4 +1,7 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends, HTTPException
+from pymongo.errors import PyMongoError
+
+from app.database import get_database
 
 
 router = APIRouter(tags=["Health"])
@@ -10,3 +13,13 @@ async def health_check() -> dict:
         "status": "success",
         "message": "SkillSphere backend is running",
     }
+
+
+@router.get("/ready")
+async def readiness_check(db=Depends(get_database)) -> dict:
+    """Report ready only when MongoDB can answer a real ping."""
+    try:
+        await db.command("ping")
+    except PyMongoError as exc:
+        raise HTTPException(status_code=503, detail="MongoDB is not ready") from exc
+    return {"status": "ready", "database": "connected"}
