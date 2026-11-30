@@ -1,5 +1,6 @@
 from datetime import datetime, timedelta, timezone
 import hashlib
+import logging
 from pathlib import Path
 import secrets
 from uuid import uuid4
@@ -30,6 +31,7 @@ from app.utils.auth import create_access_token, hash_password, verify_password
 
 
 router = APIRouter(prefix="/api/auth", tags=["Authentication"])
+logger = logging.getLogger("skillsphere.auth")
 PROFILE_PICTURE_DIR = Path(settings.upload_directory).resolve().parent / "profile_pictures"
 PROFILE_PICTURE_TYPES = {
     "image/png": (".png", lambda data: data.startswith(b"\x89PNG\r\n\x1a\n")),
@@ -344,6 +346,14 @@ async def forgot_password(payload: ForgotPasswordRequest, db=Depends(get_databas
     # Always return the same response so this endpoint cannot be used to
     # discover which email addresses have SkillSphere accounts.
     generic_response = {"message": "If an account exists for that email, a password reset link has been sent."}
+    # Fail consistently before checking account existence if the deployment
+    # has no mail transport configured; never claim a link was sent in that case.
+    if not settings.smtp_host or not settings.smtp_from_email:
+        logger.error("Password reset email is unavailable because SMTP_HOST or SMTP_FROM_EMAIL is not configured.")
+        raise HTTPException(
+            status_code=503,
+            detail="Password reset email is temporarily unavailable. Please contact support or try again later.",
+        )
     email = str(payload.email).strip().lower()
     user = await db.users.find_one({"email": email})
     if not user or not user.get("is_active", True) or user.get("account_status", "active") != "active":
@@ -376,6 +386,12 @@ async def forgot_password(payload: ForgotPasswordRequest, db=Depends(get_databas
         action_label="Reset password",
     )
     if delivery.get("status") != "sent":
+        logger.error(
+            "Password reset email delivery failed (user_id=%s, event_key=%s, attempts=%s).",
+            str(user["_id"]),
+            delivery.get("event_key"),
+            delivery.get("attempts", 0),
+        )
         # Do not leave a usable token behind when no email was delivered.
         await db.users.update_one(
             {"_id": user["_id"], "password_reset_token_hash": token_hash},

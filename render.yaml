@@ -13,6 +13,18 @@ services:
         sync: false
       - key: FRONTEND_URL
         value: https://skillsphere-frontend-0ui6.onrender.com
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        sync: false
+      - key: SMTP_USERNAME
+        sync: false
+      - key: SMTP_PASSWORD
+        sync: false
+      - key: SMTP_FROM_EMAIL
+        sync: false
+      - key: SMTP_USE_TLS
+        sync: false
   - type: web
     runtime: static
     name: skillsphere-frontend
