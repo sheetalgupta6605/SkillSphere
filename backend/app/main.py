@@ -119,14 +119,6 @@ _allowed_origins = list(
     )
 )
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=_allowed_origins,
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
-
 app.include_router(health.router)
 app.include_router(auth.router)
 app.include_router(candidates.router)
@@ -148,3 +140,17 @@ app.include_router(messages.router)
 app.include_router(realtime.router)
 app.include_router(interviews.router)
 app.include_router(interviews.ws_router)
+
+# Wrap the complete ASGI app so CORS headers are also attached to unhandled
+# 500 responses created by Starlette's outer server-error middleware. Without
+# this, browsers misreport those backend failures as CORS/network errors.
+_fastapi_app = app
+app = CORSMiddleware(
+    app=_fastapi_app,
+    allow_origins=_allowed_origins,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+# Keep FastAPI's schema accessor available to existing tests and tooling.
+app.openapi = _fastapi_app.openapi

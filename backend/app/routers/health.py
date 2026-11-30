@@ -15,7 +15,7 @@ async def health_check() -> dict:
     }
 
 
-@router.get("/ready")
+@router.get("/ready", include_in_schema=False)
 async def readiness_check(db=Depends(get_database)) -> dict:
     """Report ready only when MongoDB can answer a real ping."""
     try:
