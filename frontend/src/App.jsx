@@ -8,7 +8,6 @@ import { Login, Signup } from "./pages/auth/index.js";
 import { AdminAnalytics } from "./pages/admin/Analytics";
 import { AdminDashboard } from "./pages/admin/Dashboard";
 import { AdminUsers } from "./pages/admin/Users";
-import { AdminQuestionBank } from "./pages/admin/QuestionBank";
 import { AdminApplications, AdminCandidates, AdminCompanies, AdminJobs, AdminRecruiters, AdminReports } from "./pages/admin/Management";
 import {
   Analysis, Applications, AssessmentDashboard, AssessmentTest, CandidateDashboard, CandidateInterviews, InterviewPrep, JobDetail, JobMatcher, Jobs,
@@ -23,7 +22,7 @@ import "./styles.css";
 const rolePages = {
   candidate: ["profile", "resume", "ocr", "analysis", "job-matcher", "jobs", "saved", "recently-viewed", "applications", "assessment-dashboard", "assessment-test", "candidate-assessment-results", "interviews", "resume-builder", "learning", "interview-prep"],
   recruiter: ["post-job", "company", "jobs", "applicants", "question-bank", "create-assessment", "assessments", "assessment-results", "interviews", "interview-records", "recruiter-analytics", "resume-search"],
-  admin: ["admin-users", "admin-jobs", "admin-analytics", "admin-candidates", "admin-recruiters", "admin-companies", "admin-applications", "admin-analyses", "admin-reports", "admin-question-bank"],
+  admin: ["admin-users", "admin-jobs", "admin-analytics", "admin-candidates", "admin-recruiters", "admin-companies", "admin-applications", "admin-analyses", "admin-reports"],
 };
 const sharedPages = ["messages", "notifications", "settings", "personal-details"];
 const knownPages = new Set([
@@ -258,11 +257,11 @@ function AppContent() {
     if (pathRole && ["login", "register"].includes(page)) return <Navigate to={`/${page}`} replace />;
     if (!user && protectedRoute && sessionError) return <SessionRecovery message={sessionError} onRetry={retrySession} />;
     if (isWorkspaceRoot) {
-      if (!user) return <Navigate to="/login" replace state={{ returnTo: location.pathname }} />;
+      if (!user) return <Navigate to="/login" replace state={{ returnTo: `${location.pathname}${location.search}${location.hash}` }} />;
       if (user.role !== pathRole) return <UnauthorizedPage onNavigate={navigate} />;
       return <Navigate to={`/${pathRole}/dashboard`} replace />;
     }
-    if (!user && protectedRoute) return <Navigate to="/login" replace state={{ returnTo: location.pathname }} />;
+    if (!user && protectedRoute) return <Navigate to="/login" replace state={{ returnTo: `${location.pathname}${location.search}${location.hash}` }} />;
     if (user && pathRole && user.role !== pathRole) return <UnauthorizedPage onNavigate={navigate} />;
     if (!pathRole && page === "login") return <Login onSuccess={(signedInUser) => loadSignedInUser(signedInUser, location.state?.returnTo || "dashboard")} onNavigate={navigate} />;
     if (!pathRole && page === "register") return <Signup onSuccess={loadSignedInUser} onNavigate={navigate} />;
@@ -342,7 +341,7 @@ function AppContent() {
     if (page === "admin-recruiters" && user?.role === "admin") return <AdminRecruiters />;
     if (page === "admin-companies" && user?.role === "admin") return <AdminCompanies />;
     if (page === "admin-jobs" && user?.role === "admin") return <AdminJobs />;
-    if (page === "admin-question-bank" && user?.role === "admin") return <AdminQuestionBank user={user} onNavigate={navigate} />;
+    if (page === "admin-question-bank" && user?.role === "admin") return <Navigate to="/admin/dashboard" replace />;
     if (page === "admin-applications" && user?.role === "admin") return <AdminApplications />;
     if (page === "dashboard" && user?.role === "candidate") return <CandidateDashboard user={user} onNavigate={navigate} />;
     if (page === "dashboard" && user?.role === "recruiter") return <RecruiterDashboard user={user} onNavigate={navigate} />;

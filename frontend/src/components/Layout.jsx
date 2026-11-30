@@ -15,6 +15,7 @@ const candidateLinks = [
 ];
 const recruiterLinks = [
   ["dashboard", "Dashboard", "⌂"],
+  ["company", "Company Profile", "◇"],
   ["jobs", "Manage Jobs", "▣"], ["post-job", "Post a Job", "＋"],
   ["applicants", "Applicants", "◎"], ["question-bank", "Questions", "✎"], ["assessments", "Assessments", "☷"],
   ["interviews", "Interviews", "◉"],
@@ -26,7 +27,6 @@ const adminLinks = [
   ["dashboard", "Dashboard", "⌂"], ["admin-users", "Users", "♙"],
   ["admin-candidates", "Candidates", "♙"], ["admin-recruiters", "Recruiters", "♙"],
   ["admin-companies", "Companies", "◇"], ["admin-jobs", "Jobs", "▣"],
-  ["admin-question-bank", "Question Bank", "✎"],
   ["admin-applications", "Applications", "☷"], ["admin-reports", "Reports", "▤"],
   ["notifications", "Notifications", "♧"],
 ];

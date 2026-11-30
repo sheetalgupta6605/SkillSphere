@@ -19,6 +19,8 @@ def validate_user_session(user: dict | None, payload: dict) -> dict:
     """Validate session state against the database user; JWT role claims are non-authoritative."""
     if not user:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid access token")
+    if user.get("role") not in {"admin", "recruiter", "candidate"}:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Account role is not authorized")
     if not user.get("is_active", True) or user.get("account_status", "active") != "active":
         reason = "blocked" if user.get("account_status") == "blocked" else "deactivated"
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=f"Account is {reason}")

@@ -39,7 +39,15 @@ def decode_access_token(token: str) -> dict:
     try:
         if not settings.jwt_secret_key:
             raise RuntimeError("JWT_SECRET_KEY is not configured.")
-        return jwt.decode(token, settings.jwt_secret_key, algorithms=[settings.jwt_algorithm])
+        payload = jwt.decode(
+            token,
+            settings.jwt_secret_key,
+            algorithms=[settings.jwt_algorithm],
+            options={"require": ["exp", "sub"]},
+        )
+        if not isinstance(payload, dict):
+            raise jwt.InvalidTokenError("Token payload must be an object")
+        return payload
     except jwt.PyJWTError as exc:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,

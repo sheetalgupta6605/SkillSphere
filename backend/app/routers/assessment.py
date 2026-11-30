@@ -388,6 +388,69 @@ async def delete_my_question(question_id: str, user=Depends(require_role("recrui
         raise HTTPException(status_code=404, detail="Question not found")
 
 
+def validate_generated_assessment_questions(rows, expected_count: int) -> list[dict]:
+    if not isinstance(rows, list):
+        raise ValueError("Gemini response must contain a questions array.")
+    if len(rows) != expected_count:
+        raise ValueError(
+            f"Gemini returned {len(rows)} questions; {expected_count} were requested."
+        )
+
+    cleaned = []
+    label_pattern = re.compile(r"(?:OPTION\s*)?([A-D])(?:[.)])?", re.IGNORECASE)
+    for index, row in enumerate(rows, start=1):
+        if not isinstance(row, dict):
+            raise ValueError(f"Generated question {index} must be a JSON object.")
+
+        options = row.get("options")
+        if not isinstance(options, list) or len(options) != 4:
+            raise ValueError(f"Generated question {index} must have exactly four options.")
+
+        normalized_options = []
+        labels = []
+        option_texts = []
+        for option in options:
+            if not isinstance(option, dict):
+                raise ValueError(f"Generated question {index} has an invalid option.")
+            match = label_pattern.fullmatch(str(option.get("label", "")).strip())
+            text = option.get("text")
+            if not match or not isinstance(text, str) or not text.strip():
+                raise ValueError(f"Generated question {index} options need labels A-D and non-empty text.")
+            label = match.group(1).upper()
+            labels.append(label)
+            option_texts.append(" ".join(text.casefold().split()))
+            normalized_options.append({"label": label, "text": text.strip()})
+
+        if set(labels) != {"A", "B", "C", "D"} or len(set(labels)) != 4:
+            raise ValueError(f"Generated question {index} must contain labels A, B, C, and D exactly once.")
+        if len(set(option_texts)) != 4:
+            raise ValueError(f"Generated question {index} must have four distinct options.")
+
+        answer_match = label_pattern.fullmatch(str(row.get("correct_answer", "")).strip())
+        if not answer_match:
+            raise ValueError(f"Generated question {index} must have exactly one correct answer (A, B, C, or D).")
+
+        topic = row.get("topic") or row.get("technology") or row.get("category") or "General"
+        subtopic = row.get("subtopic") or row.get("category") or "General"
+        question = {
+            "topic": topic,
+            "subtopic": subtopic,
+            "difficulty": row.get("difficulty", "Medium"),
+            "question_text": row.get("question_text"),
+            "options": normalized_options,
+            "correct_answer": answer_match.group(1).upper(),
+            "marks": row.get("marks", 1),
+            "explanation": row.get("explanation") or "",
+            "is_active": True,
+        }
+        try:
+            cleaned.append(QuestionCreate.model_validate(question).model_dump())
+        except Exception as exc:
+            raise ValueError(f"Generated question {index} is invalid: {exc}") from exc
+
+    return cleaned
+
+
 @router.post("/questions/generate")
 async def generate_assessment_questions(payload: dict, user=Depends(require_role("recruiter")), db=Depends(get_database)):
     job_id = str(payload.get("job_id", ""))
@@ -400,20 +463,16 @@ async def generate_assessment_questions(payload: dict, user=Depends(require_role
     if not settings.gemini_api_key:
         raise HTTPException(status_code=503, detail="AI question generation is unavailable: Gemini API key is not configured.")
     count = max(1, min(50, int(payload.get("count", 10))))
-    prompt = f'''Create exactly {count} original first-round technical MCQ questions for this job. Use the job title, description, domain/category, required skills, and requirements to tailor the content. Choose a balanced mix of easy, medium, and hard questions appropriate for a first-round screening. Return JSON object {{"questions":[{{"technology":"...","role":"...","category":"...","topic":"...","subtopic":"...","difficulty":"Easy|Medium|Hard","marks":1,"question_text":"...","options":[{{"label":"A","text":"..."}},{{"label":"B","text":"..."}},{{"label":"C","text":"..."}},{{"label":"D","text":"..."}}],"correct_answer":"A","explanation":"..."}}]}}. Four distinct plausible options, exactly one correct answer, and a concise explanation. Job: {json.dumps({k: job.get(k) for k in ("title", "description", "category", "domain", "industry", "required_skills", "preferred_skills", "requirements")}, default=str)}'''
+    prompt = f'''Create exactly {count} original first-round technical MCQ questions for this job. Every question must be relevant to the job title, description, domain/category, and the listed required skills; do not introduce unrelated technologies. Choose a balanced mix of easy, medium, and hard questions appropriate for a first-round screening. Return one JSON object only, in this exact shape: {{"questions":[{{"technology":"...","role":"...","category":"...","topic":"...","subtopic":"...","difficulty":"Easy|Medium|Hard","marks":1,"question_text":"...","options":[{{"label":"A","text":"..."}},{{"label":"B","text":"..."}},{{"label":"C","text":"..."}},{{"label":"D","text":"..."}}],"correct_answer":"A","explanation":"..."}}]}}. Each question must have four distinct, non-empty options labelled A, B, C, D exactly once, exactly one correct_answer label, and a concise explanation. Job: {json.dumps({k: job.get(k) for k in ("title", "description", "category", "domain", "industry", "required_skills", "preferred_skills", "requirements")}, default=str)}'''
     try:
         generated = await asyncio.to_thread(_generate_gemini_response, prompt)
-        rows = generated.get("questions", [])
-        if len(rows) != count:
-            raise ValueError("The AI did not return the requested number of questions.")
-        cleaned = []
-        for row in rows:
-            row["topic"] = row.get("topic") or row.get("technology") or "General"
-            row["subtopic"] = row.get("subtopic") or row.get("category") or "General"
-            cleaned.append(QuestionCreate.model_validate({key: row[key] for key in ("topic", "subtopic", "difficulty", "question_text", "options", "correct_answer", "marks", "explanation", "is_active") if key in row}).model_dump())
+        cleaned = validate_generated_assessment_questions(
+            generated.get("questions") if isinstance(generated, dict) else None,
+            count,
+        )
         return {"questions": cleaned, "source": "gemini", "job_id": job_id}
     except Exception as exc:
-        raise HTTPException(status_code=502, detail=f"AI question generation failed: {exc}") from exc
+        raise HTTPException(status_code=502, detail=f"AI question generation failed: {exc}. No questions were added.") from exc
 
 
 @router.get("/templates")
