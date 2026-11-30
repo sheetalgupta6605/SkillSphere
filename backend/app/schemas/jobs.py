@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 class JobCreate(BaseModel):
     model_config = ConfigDict(extra="ignore")
     title: str = Field(min_length=2, max_length=160)
+    company_id: str | None = Field(default=None, max_length=64)
     description: str = Field(min_length=20, max_length=10000)
     category: str | None = Field(default=None, max_length=100)
     responsibilities: list[str] = Field(default_factory=list)

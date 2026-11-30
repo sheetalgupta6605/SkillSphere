@@ -15,7 +15,7 @@ const candidateLinks = [
 ];
 const recruiterLinks = [
   ["dashboard", "Dashboard", "⌂"],
-  ["company", "Company Profile", "◇"],
+  ["company", "Company Profiles", "◇"],
   ["jobs", "Manage Jobs", "▣"], ["post-job", "Post a Job", "＋"],
   ["applicants", "Applicants", "◎"], ["question-bank", "Questions", "✎"], ["assessments", "Assessments", "☷"],
   ["interviews", "Interviews", "◉"],

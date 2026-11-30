@@ -5,6 +5,7 @@ import { AdminLayout, CandidateLayout, Navbar, RecruiterLayout } from "./compone
 import { PageChrome } from "./components/PageChrome";
 import { Landing, About, Recruiters, HowItWorks } from "./pages/Public";
 import { Login, Signup } from "./pages/auth/index.js";
+import { ResetPassword } from "./pages/auth/ResetPassword.jsx";
 import { AdminAnalytics } from "./pages/admin/Analytics";
 import { AdminDashboard } from "./pages/admin/Dashboard";
 import { AdminUsers } from "./pages/admin/Users";
@@ -26,7 +27,7 @@ const rolePages = {
 };
 const sharedPages = ["messages", "notifications", "settings", "personal-details"];
 const knownPages = new Set([
-  "home", "explore-jobs", "how-it-works", "about", "for-recruiters", "recruiters", "dashboard", "login", "register", "jobs",
+  "home", "explore-jobs", "how-it-works", "about", "for-recruiters", "recruiters", "dashboard", "login", "register", "reset-password", "jobs",
   ...sharedPages, ...Object.values(rolePages).flat(),
 ]);
 const comingSoonTitles = {
@@ -182,7 +183,7 @@ function AppContent() {
   }, [authLoading, user, page, location.pathname]);
 
   function goBack() {
-    const publicPages = ["home", "jobs", "explore-jobs", "how-it-works", "about", "for-recruiters", "recruiters", "login", "register"];
+    const publicPages = ["home", "jobs", "explore-jobs", "how-it-works", "about", "for-recruiters", "recruiters", "login", "register", "reset-password"];
 
     if (user) {
       // Authenticated users stay strictly inside their workspace
@@ -265,6 +266,7 @@ function AppContent() {
     if (user && pathRole && user.role !== pathRole) return <UnauthorizedPage onNavigate={navigate} />;
     if (!pathRole && page === "login") return <Login onSuccess={(signedInUser) => loadSignedInUser(signedInUser, location.state?.returnTo || "dashboard")} onNavigate={navigate} />;
     if (!pathRole && page === "register") return <Signup onSuccess={loadSignedInUser} onNavigate={navigate} />;
+    if (!pathRole && page === "reset-password") return <ResetPassword onNavigate={navigate} />;
     if (!knownPages.has(page) && !page.startsWith("job-") && !isInterviewRoom && !isAnalysisResult && !isApplyPage && !isApplicationDetail && !isRecruiterJob && !isRecruiterApplication && !isRecruiterAnalysis && !isRecruiterAssessmentResult) return <NotFoundPage onNavigate={navigate} />;
     if (user && requiredRole && user.role !== requiredRole) return <UnauthorizedPage onNavigate={navigate} />;
     if (user?.role === "admin" && ["messages"].includes(page)) return <UnauthorizedPage onNavigate={navigate} />;
@@ -352,7 +354,7 @@ function AppContent() {
   if (authLoading) return <section className="auth-page"><div className="auth-panel" role="status" aria-live="polite">Checking your session…</div></section>;
 
   const workspaceRoute = /^\/(candidate|recruiter|admin)(?:\/|$)/.test(location.pathname);
-  const publicPages = ["home", "jobs", "explore-jobs", "how-it-works", "about", "for-recruiters", "recruiters", "login", "register"];
+  const publicPages = ["home", "jobs", "explore-jobs", "how-it-works", "about", "for-recruiters", "recruiters", "login", "register", "reset-password"];
   const isJobDetail = page.startsWith("job-");
   const dashboard = user && !publicPages.includes(page) && !isJobDetail || (user && workspaceRoute);
   const RoleLayout = user?.role === "candidate" ? CandidateLayout : user?.role === "recruiter" ? RecruiterLayout : AdminLayout;

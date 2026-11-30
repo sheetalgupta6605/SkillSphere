@@ -15,7 +15,6 @@ class CompanyProfileUpdate(BaseModel):
     founded_year: int | None = Field(default=None, ge=1800, le=datetime.now().year)
     company_email: str | None = Field(default=None, max_length=254)
     contact_number: str | None = Field(default=None, max_length=40)
-    publicly_visible: bool = True
     social_links: dict[str, str] = Field(default_factory=dict)
 
     @field_validator("company_name", "website", "industry", "company_size", "location", "description", "company_email", "contact_number", mode="before")

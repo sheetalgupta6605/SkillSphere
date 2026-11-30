@@ -1,5 +1,7 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+import hashlib
 from pathlib import Path
+import secrets
 from uuid import uuid4
 
 from bson import ObjectId
@@ -11,7 +13,7 @@ from pymongo.errors import DuplicateKeyError, PyMongoError
 from app.database import get_database
 from app.dependencies import current_user
 from app.config import settings
-from app.services.application_email import send_welcome_email
+from app.services.application_email import send_email_event, send_welcome_email
 from app.schemas.auth import (
     AccountUpdate,
     CandidateRegisterRequest,
@@ -114,11 +116,11 @@ async def _create_user(payload, role: str, db, company_data: dict | None = None)
                 "company_id": str(company_id),
                 "recruiter_id": str(user_id),
                 "company_name": company_data["company_name"].strip(),
+                "status": "active",
                 "website": str(company_data["company_website"]) if company_data.get("company_website") else None,
                 "location": company_data["company_location"].strip(),
                 "description": "",
                 "contact_information": {"email": email, "phone": payload.contact_number},
-                "publicly_visible": True,
                 "created_at": now,
                 "updated_at": now,
             }
@@ -338,16 +340,67 @@ async def change_password(payload: PasswordChangeRequest, user: dict = Depends(c
 
 
 @router.post("/forgot-password")
-async def forgot_password(_: ForgotPasswordRequest):
-    raise HTTPException(
-        status_code=503,
-        detail="Password reset via email is disabled.",
+async def forgot_password(payload: ForgotPasswordRequest, db=Depends(get_database)):
+    # Always return the same response so this endpoint cannot be used to
+    # discover which email addresses have SkillSphere accounts.
+    generic_response = {"message": "If an account exists for that email, a password reset link has been sent."}
+    email = str(payload.email).strip().lower()
+    user = await db.users.find_one({"email": email})
+    if not user or not user.get("is_active", True) or user.get("account_status", "active") != "active":
+        return generic_response
+
+    raw_token = secrets.token_urlsafe(32)
+    token_hash = hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+    now = datetime.now(timezone.utc)
+    expires_at = now + timedelta(minutes=30)
+    await db.users.update_one(
+        {"_id": user["_id"]},
+        {"$set": {
+            "password_reset_token_hash": token_hash,
+            "password_reset_expires_at": expires_at,
+            "password_reset_requested_at": now,
+        }},
     )
+
+    delivery = await send_email_event(
+        db,
+        event_key=f"password-reset:{user['_id']}:{token_hash[:24]}",
+        recipient=user.get("email"),
+        recipient_id=str(user["_id"]),
+        recipient_name=user.get("full_name") or "there",
+        subject="Reset your SkillSphere password",
+        headline="Reset your password",
+        intro="We received a request to reset your SkillSphere password. This link expires in 30 minutes and can only be used once.",
+        details=[{"label": "Link expires", "value": "30 minutes after this email was requested"}],
+        action_url=f"/reset-password?token={raw_token}",
+        action_label="Reset password",
+    )
+    if delivery.get("status") != "sent":
+        # Do not leave a usable token behind when no email was delivered.
+        await db.users.update_one(
+            {"_id": user["_id"], "password_reset_token_hash": token_hash},
+            {"$unset": {"password_reset_token_hash": "", "password_reset_expires_at": "", "password_reset_requested_at": ""}},
+        )
+    return generic_response
 
 
 @router.post("/reset-password")
-async def reset_password(_: ResetPasswordRequest):
-    raise HTTPException(
-        status_code=503,
-        detail="Password reset via email is disabled.",
+async def reset_password(payload: ResetPasswordRequest, db=Depends(get_database)):
+    token_hash = hashlib.sha256(payload.token.encode("utf-8")).hexdigest()
+    now = datetime.now(timezone.utc)
+    result = await db.users.update_one(
+        {
+            "password_reset_token_hash": token_hash,
+            "password_reset_expires_at": {"$gt": now},
+            "is_active": {"$ne": False},
+            "account_status": {"$ne": "blocked"},
+        },
+        {
+            "$set": {"password_hash": hash_password(payload.password), "updated_at": now},
+            "$unset": {"password_reset_token_hash": "", "password_reset_expires_at": "", "password_reset_requested_at": ""},
+            "$inc": {"auth_version": 1},
+        },
     )
+    if result.modified_count != 1:
+        raise HTTPException(status_code=400, detail="This password reset link is invalid or has expired. Request a new one.")
+    return {"message": "Your password has been reset. You can now sign in with your new password."}

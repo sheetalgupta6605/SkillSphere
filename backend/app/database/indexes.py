@@ -64,8 +64,16 @@ async def create_indexes() -> None:
     await db.candidate_profiles.create_index([("recruiter_discoverable", 1), ("updated_at", -1)])
     await db.recruiter_profiles.create_index("user_id", unique=True)
 
-    # Company ownership and standardized skills.
-    await db.companies.create_index("recruiter_id", unique=True)
+    # Recruiters may own multiple companies. Retire the legacy one-company
+    # unique index and index profiles by owner and creation time instead.
+    company_indexes = await db.companies.list_indexes().to_list(length=None)
+    for company_index in company_indexes:
+        if company_index.get("unique") and list(company_index.get("key", {}).items()) == [("recruiter_id", 1)]:
+            await db.companies.drop_index(company_index["name"])
+    await db.companies.update_many({"status": {"$exists": False}}, {"$set": {"status": "active"}})
+    await db.companies.update_many({}, {"$unset": {"publicly_visible": ""}})
+    await db.companies.create_index([("recruiter_id", 1), ("created_at", 1)])
+    await db.companies.create_index([("recruiter_id", 1), ("status", 1)])
     await db.skills.create_index("normalized_name", unique=True)
 
     # Job search and ordering.

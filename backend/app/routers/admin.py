@@ -21,6 +21,12 @@ def serialize(value: dict) -> dict:
     return result
 
 
+def serialize_company(value: dict) -> dict:
+    result = serialize(value)
+    result.pop("publicly_visible", None)
+    return result
+
+
 def paginate(collection, query: dict, page: int, limit: int, sort_field: str = "created_at"):
     return collection.find(query).sort(sort_field, -1).skip((page - 1) * limit).limit(limit)
 
@@ -229,11 +235,11 @@ async def user_profile_detail(user_id: str, _: dict = Depends(require_role("admi
         profile.pop("_id", None)
         if company:
             company.pop("_id", None)
+            company.pop("publicly_visible", None)
         result["profile"] = profile
         result["company"] = company
         result["privacy"] = {
             "recruiter_profile_public": bool(profile.get("publicly_visible", False)),
-            "company_profile_public": bool((company or {}).get("publicly_visible", True)),
         }
     return result
 
@@ -345,7 +351,7 @@ async def companies(search: str | None = Query(default=None, max_length=120), pa
     items = []
     for company in values:
         recruiter = await db.users.find_one({"_id": ObjectId(company["recruiter_id"])}, {"full_name": 1, "email": 1}) if ObjectId.is_valid(str(company.get("recruiter_id", ""))) else None
-        items.append({**serialize(company), "recruiter_name": (recruiter or {}).get("full_name"), "recruiter_email": (recruiter or {}).get("email")})
+        items.append({**serialize_company(company), "recruiter_name": (recruiter or {}).get("full_name"), "recruiter_email": (recruiter or {}).get("email")})
     return {"items": items, "total": total, "page": page, "pages": (total + limit - 1) // limit}
 
 
@@ -357,7 +363,7 @@ async def company_detail(company_id: str, _: dict = Depends(require_role("admin"
     if not company:
         raise HTTPException(status_code=404, detail="Company not found")
     recruiter = await db.users.find_one({"_id": ObjectId(company["recruiter_id"])}, {"password_hash": 0}) if ObjectId.is_valid(str(company.get("recruiter_id", ""))) else None
-    return {**serialize(company), "recruiter": {"id": str(recruiter["_id"]), "full_name": recruiter.get("full_name"), "email": recruiter.get("email")} if recruiter else None}
+    return {**serialize_company(company), "recruiter": {"id": str(recruiter["_id"]), "full_name": recruiter.get("full_name"), "email": recruiter.get("email")} if recruiter else None}
 
 
 @router.get("/jobs")

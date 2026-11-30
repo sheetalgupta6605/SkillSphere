@@ -16,6 +16,7 @@ from app.schemas.jobs import JobCreate
 from app.routers.jobs import is_active_job, salary_floor
 from app.schemas.recruiter import RecruiterProfileUpdate
 from app.database.profiles import find_candidate_profile
+from app.services.company_profiles import resolve_recruiter_company
 from app.routers.resumes import safe_resume_path
 
 
@@ -69,6 +70,7 @@ def serialize_company(company: dict | None):
     if not company:
         return company
     result = dict(company)
+    result.pop("publicly_visible", None)
     result["id"] = str(result.pop("_id"))
     return result
 
@@ -109,8 +111,8 @@ async def dashboard(user=Depends(require_role("recruiter")), db=Depends(get_data
 async def recruiter_profile(user=Depends(require_role("recruiter")), db=Depends(get_database)):
     user_id = str(user["_id"])
     profile = await db.recruiters.find_one({"user_id": user_id}) or await db.recruiter_profiles.find_one({"user_id": user_id}) or {}
-    company = await db.companies.find_one({"recruiter_id": user_id})
-    return {"full_name": user.get("full_name", ""), "email": user.get("email", ""), "phone": user.get("contact_number") or profile.get("contact_number") or "", "designation": profile.get("designation", ""), "company_name": company.get("company_name") if company else "", "company_id": profile.get("company_id"), "profile_picture": user.get("profile_picture") or profile.get("profile_picture"), "publicly_visible": bool(profile.get("publicly_visible", False))}
+    company = await db.companies.find_one({"recruiter_id": user_id}, sort=[("created_at", 1)])
+    return {"full_name": user.get("full_name", ""), "email": user.get("email", ""), "phone": user.get("contact_number") or profile.get("contact_number") or "", "designation": profile.get("designation", ""), "company_name": company.get("company_name") if company else "", "company_id": str(company.get("_id")) if company else None, "profile_picture": user.get("profile_picture") or profile.get("profile_picture"), "publicly_visible": bool(profile.get("publicly_visible", False))}
 
 
 @router.put("/profile")
@@ -160,9 +162,7 @@ async def recruiter_jobs(user=Depends(require_role("recruiter")), db=Depends(get
 @router.post("/jobs", status_code=201)
 async def create_recruiter_job(payload: JobCreate, user=Depends(require_role("recruiter")), db=Depends(get_database)):
     recruiter_id = str(user["_id"])
-    company = await db.companies.find_one({"recruiter_id": recruiter_id})
-    if not company or not company.get("company_name"):
-        raise HTTPException(status_code=409, detail="Complete your company profile before posting a job.")
+    company = await resolve_recruiter_company(db, recruiter_id, payload.company_id)
     now = datetime.now(timezone.utc)
     job = payload.model_dump()
     job.update({"salary_min": payload.salary_min or salary_floor(payload.salary_range), "recruiter_id": recruiter_id, "company_id": str(company["_id"]), "company_name": company["company_name"], "status": "draft", "is_active": False, "created_at": now, "updated_at": now})
@@ -194,11 +194,11 @@ async def update_recruiter_job(job_id: str, payload: JobCreate, user=Depends(req
         raise HTTPException(status_code=404, detail="Job not found")
     if existing.get("status") == "closed":
         raise HTTPException(status_code=409, detail="Closed jobs cannot be edited.")
-    company = await db.companies.find_one({"recruiter_id": str(user["_id"])})
     values = payload.model_dump()
     values["salary_min"] = payload.salary_min or salary_floor(payload.salary_range)
-    if company:
-        values.update({"company_id": str(company["_id"]), "company_name": company.get("company_name")})
+    target_company_id = payload.company_id or str(existing.get("company_id") or "") or None
+    company = await resolve_recruiter_company(db, str(user["_id"]), target_company_id, allow_paused_id=str(existing.get("company_id") or ""))
+    values.update({"company_id": str(company["_id"]), "company_name": company.get("company_name")})
     values["updated_at"] = datetime.now(timezone.utc)
     await db.jobs.update_one({"_id": ObjectId(job_id), "recruiter_id": str(user["_id"])}, {"$set": values})
     result = await db.jobs.find_one({"_id": ObjectId(job_id)})
@@ -244,16 +244,25 @@ async def delete_recruiter_job(job_id: str, user=Depends(require_role("recruiter
 
 @router.get("/company")
 async def get_company(user=Depends(require_role("recruiter")), db=Depends(get_database)):
-    company = await db.companies.find_one({"recruiter_id": str(user["_id"])})
+    company = await db.companies.find_one({"recruiter_id": str(user["_id"])}, sort=[("created_at", 1)])
     return serialize_company(company) or {"recruiter_id": str(user["_id"])}
 
 
 @router.put("/company")
 async def update_company(data: dict, user=Depends(require_role("recruiter")), db=Depends(get_database)):
     data = {key: value for key, value in data.items() if key not in {"_id", "recruiter_id", "company_id"}}
-    data["recruiter_id"] = str(user["_id"])
-    await db.companies.update_one({"recruiter_id": str(user["_id"])}, {"$set": data}, upsert=True)
-    return serialize_company(await db.companies.find_one({"recruiter_id": str(user["_id"])}))
+    company = await db.companies.find_one({"recruiter_id": str(user["_id"])}, sort=[("created_at", 1)])
+    data.pop("publicly_visible", None)
+    data.pop("status", None)
+    now = datetime.now(timezone.utc)
+    if not company:
+        company_id = ObjectId()
+        company = {"_id": company_id, "company_id": str(company_id), "recruiter_id": str(user["_id"]), "status": "active", "created_at": now, **data, "updated_at": now}
+        await db.companies.insert_one(company)
+    else:
+        await db.companies.update_one({"_id": company["_id"], "recruiter_id": str(user["_id"])}, {"$set": {**data, "updated_at": now}, "$unset": {"publicly_visible": ""}})
+        company = await db.companies.find_one({"_id": company["_id"], "recruiter_id": str(user["_id"])})
+    return serialize_company(company)
 
 
 @router.get("/applicants")

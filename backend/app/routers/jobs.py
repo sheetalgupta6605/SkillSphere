@@ -9,6 +9,7 @@ from pydantic import BaseModel
 from app.database import get_database
 from app.dependencies import current_user, require_role
 from app.schemas.jobs import JobCreate
+from app.services.company_profiles import resolve_recruiter_company
 from app.services.application_eligibility import require_eligible_analysis
 
 
@@ -51,18 +52,21 @@ async def attach_company_details(db, jobs: list[dict]) -> list[dict]:
         company_query.append({"recruiter_id": {"$in": recruiter_ids}})
     if company_object_ids:
         company_query.append({"_id": {"$in": company_object_ids}})
-    companies = await db.companies.find({"$or": company_query}).to_list(length=max(len(recruiter_ids), len(company_object_ids))) if company_query else []
-    company_by_recruiter = {company.get("recruiter_id"): company for company in companies}
+    companies = await db.companies.find({"$or": company_query}).to_list(length=max(1000, len(company_object_ids))) if company_query else []
+    company_by_recruiter: dict[str, list[dict]] = {}
+    for company in companies:
+        company_by_recruiter.setdefault(company.get("recruiter_id"), []).append(company)
     company_by_id = {str(company["_id"]): company for company in companies}
     for job in jobs:
-        company = company_by_id.get(str(job.get("company_id", ""))) or company_by_recruiter.get(job.get("recruiter_id"), {})
+        company = company_by_id.get(str(job.get("company_id", "")))
+        if not company:
+            legacy_companies = company_by_recruiter.get(job.get("recruiter_id"), [])
+            company = next((item for item in legacy_companies if job.get("company_name") and item.get("company_name") == job.get("company_name")), None)
+            if not company and len(legacy_companies) == 1:
+                company = legacy_companies[0]
+        company = company or {}
         linked_id = company.get("_id") or job.get("company_id")
         job["company_id"] = str(linked_id) if linked_id else None
-        if company and company.get("publicly_visible") is False:
-            job["company_name"] = "Confidential employer"
-            for private_field in ("company_description", "website", "company_location", "company_logo", "industry"):
-                job.pop(private_field, None)
-            continue
         for field, value in (("company_name", company.get("company_name")), ("company_description", company.get("description")), ("website", company.get("website")), ("company_location", company.get("location")), ("company_logo", company.get("logo_url") or company.get("logo")), ("industry", company.get("industry"))):
             if value:
                 job[field] = value
@@ -142,9 +146,7 @@ async def list_jobs(keyword: str | None = Query(default=None, max_length=120), l
 async def create_job(payload: JobCreate, user=Depends(require_role("recruiter")), db=Depends(get_database)):
     job = payload.model_dump()
     job["salary_min"] = job.get("salary_min") or salary_floor(job.get("salary_range"))
-    company = await db.companies.find_one({"recruiter_id": str(user["_id"])})
-    if not company or not company.get("company_name"):
-        raise HTTPException(status_code=409, detail="Complete your company profile before posting a job.")
+    company = await resolve_recruiter_company(db, str(user["_id"]), payload.company_id)
     now = datetime.now(timezone.utc)
     job.update({"recruiter_id": str(user["_id"]), "company_id": str(company["_id"]), "company_name": company["company_name"], "status": "draft", "is_active": False, "created_at": now, "updated_at": now})
     result = await db.jobs.insert_one(job)
@@ -202,9 +204,9 @@ async def update_job(job_id: str, payload: JobCreate, user=Depends(require_role(
     if current.get("status") == "closed":
         raise HTTPException(status_code=409, detail="Closed jobs cannot be edited.")
     values = {**payload.model_dump(), "updated_at": datetime.now(timezone.utc)}
-    company = await db.companies.find_one({"recruiter_id": str(user["_id"])})
-    if company:
-        values.update({"company_id": str(company["_id"]), "company_name": company.get("company_name")})
+    target_company_id = payload.company_id or str(current.get("company_id") or "") or None
+    company = await resolve_recruiter_company(db, str(user["_id"]), target_company_id, allow_paused_id=str(current.get("company_id") or ""))
+    values.update({"company_id": str(company["_id"]), "company_name": company.get("company_name")})
     await db.jobs.update_one({"_id": ObjectId(job_id), "recruiter_id": str(user["_id"])}, {"$set": values})
     return await db.jobs.find_one({"_id": ObjectId(job_id)})
 
