@@ -71,6 +71,21 @@ apiClient.interceptors.request.use((config) => {
 apiClient.interceptors.response.use(
   (response) => response,
   async (error) => {
+    // Render may briefly reset a connection while waking or restarting the
+    // API. Retry only idempotent reads; never replay POST/PUT/PATCH/DELETE.
+    const request = error.config;
+    const retryableMethod = ["get", "head", "options"].includes(
+      String(request?.method || "get").toLowerCase(),
+    );
+    if (!error.response && request && retryableMethod) {
+      const retries = Number(request.__networkRetryCount || 0);
+      if (retries < 2) {
+        request.__networkRetryCount = retries + 1;
+        await new Promise((resolve) => setTimeout(resolve, 900 * (retries + 1)));
+        return apiClient.request(request);
+      }
+    }
+
     if (!error.response) {
       if (!API_URL) error.message = API_CONFIGURATION_ERROR;
       else if (error.request) {
