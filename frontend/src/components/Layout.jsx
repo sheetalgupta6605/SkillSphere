@@ -19,7 +19,6 @@ const recruiterLinks = [
   ["jobs", "Manage Jobs", "▣"], ["post-job", "Post a Job", "＋"],
   ["applicants", "Applicants", "◎"], ["question-bank", "Questions", "✎"], ["assessments", "Assessments", "☷"],
   ["interviews", "Interviews", "◉"],
-  ["interview-records", "Interview Records", "▶"],
   //  ["resume-search", "Resume Search", "⌕"],
   ["notifications", "Notifications", "♧"],
 ];

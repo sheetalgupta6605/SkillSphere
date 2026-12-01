@@ -544,7 +544,7 @@ export function InterviewRoom({ roomCode, user, onNavigate }) {
         closePeerConnection();
         stopAllMedia();
         ws.close();
-        onNavigate(viewerRole === "recruiter" ? "interview-records" : "interviews");
+        onNavigate("interviews");
         return;
       }
 
@@ -1183,7 +1183,7 @@ export function InterviewRoom({ roomCode, user, onNavigate }) {
             method: "POST",
             body: formData,
           });
-          setRecordingNotice("Interview recording saved to Interview Records.");
+          setRecordingNotice("Interview recording saved.");
         } catch (err) {
           setError(err.message);
         }
@@ -1255,7 +1255,7 @@ export function InterviewRoom({ roomCode, user, onNavigate }) {
     }
     closePeerConnection();
     stopAllMedia();
-    onNavigate(isRecruiter ? "interview-records" : "interviews");
+    onNavigate("interviews");
   }
 
   if (loading) {
@@ -1325,7 +1325,6 @@ export function InterviewRoom({ roomCode, user, onNavigate }) {
       {!isRecruiter && detectorMessage && roomPhase === "in_call" && <div className="notice-box" role="status" style={{ marginBottom: 10 }}>AI proctoring is unavailable: {detectorMessage}</div>}
       {recordingNotice && <div className="success-box" style={{ marginBottom: 10, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
         <span>{recordingNotice}</span>
-        {isRecruiter && recordingNotice.includes("saved") && <button type="button" className="secondary-button" onClick={() => onNavigate("interview-records")}>Open Interview Records</button>}
       </div>}
       {evalNotice && <div className="success-box" style={{ marginBottom: 10 }}>{evalNotice}</div>}
       {latestAlert && roomPhase === "in_call" && (

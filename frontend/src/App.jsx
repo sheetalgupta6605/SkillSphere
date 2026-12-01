@@ -15,14 +15,14 @@ import {
   LearningCentre, Messages, Notifications, OCRResults, PersonalDetails, Profile,
   Resume, ResumeBuilder, SavedJobs, SettingsPage, RecentlyViewed, CandidateAssessmentResults,
 } from "./pages/candidate";
-import { ApplicantDetails, Applicants, Company, CreateAssessment, InterviewRecords, ManageJobPage, PostJob, Questions, RecruiterAnalysisDetails, RecruiterDashboard, RecruiterInterviews, RecruiterJobs, ResumeSearch, AssessmentResults } from "./pages/recruiter";
+import { ApplicantDetails, Applicants, Company, CreateAssessment, ManageJobPage, PostJob, Questions, RecruiterAnalysisDetails, RecruiterDashboard, RecruiterInterviews, RecruiterJobs, ResumeSearch, AssessmentResults } from "./pages/recruiter";
 import { InterviewRoom } from "./pages/shared/InterviewRoom";
 import { ApplyJobPage, ApplicationDetailPage } from "./pages/candidate/Applications";
 import "./styles.css";
 
 const rolePages = {
   candidate: ["profile", "resume", "ocr", "analysis", "job-matcher", "jobs", "saved", "recently-viewed", "applications", "assessment-dashboard", "assessment-test", "candidate-assessment-results", "interviews", "resume-builder", "learning", "interview-prep"],
-  recruiter: ["post-job", "company", "jobs", "applicants", "question-bank", "create-assessment", "assessments", "assessment-results", "interviews", "interview-records", "recruiter-analytics", "resume-search"],
+  recruiter: ["post-job", "company", "jobs", "applicants", "question-bank", "create-assessment", "assessments", "assessment-results", "interviews", "recruiter-analytics", "resume-search"],
   admin: ["admin-users", "admin-jobs", "admin-analytics", "admin-candidates", "admin-recruiters", "admin-companies", "admin-applications", "admin-analyses", "admin-reports"],
 };
 const sharedPages = ["messages", "notifications", "settings", "personal-details"];
@@ -238,6 +238,7 @@ function AppContent() {
     // Explicit clean root redirects
     if (location.pathname === "/") return <Navigate to="/home" replace />;
     if (location.pathname === "/recruiters") return <Navigate to="/for-recruiters" replace />;
+    if (location.pathname === "/recruiter/interview-records") return <Navigate to="/recruiter/interviews" replace />;
 
     const pathRole = location.pathname.match(/^\/(candidate|recruiter|admin)(?:\/|$)/)?.[1];
     const isWorkspaceRoot = /^\/(candidate|recruiter|admin)\/?$/.test(location.pathname);
@@ -323,7 +324,6 @@ function AppContent() {
     if (page === "assessments" && user?.role === "recruiter") return <CreateAssessment onNavigate={navigate} />;
     if (isInterviewRoom && user && ["recruiter", "candidate"].includes(user.role)) return <InterviewRoom roomCode={page.slice("interview-".length)} user={user} onNavigate={navigate} />;
     if (page === "interviews" && user?.role === "recruiter") return <RecruiterInterviews onNavigate={navigate} />;
-    if (page === "interview-records" && user?.role === "recruiter") return <InterviewRecords onNavigate={navigate} />;
     if (page === "interviews" && user?.role === "candidate") return <CandidateInterviews onNavigate={navigate} />;
     if (page === "assessment-results" && user?.role === "recruiter") return <AssessmentResults onNavigate={navigate} />;
     if (isRecruiterAssessmentResult && user?.role === "recruiter") return <AssessmentResults assessmentId={page.slice("recruiter-assessment-result-".length)} onNavigate={navigate} />;
@@ -370,7 +370,6 @@ function AppContent() {
     "create-assessment",
     "assessment-results",
     "interviews",
-    "interview-records",
     "notifications",
     "company",
     "settings",
